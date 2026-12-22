@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -71,24 +72,33 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     if (firebaseReady && PushService.available) {
       _subs.addAll([
         // 알림을 눌러 앱을 열었을 때
-        FirebaseMessaging.onMessageOpenedApp.listen(_openPush),
-        // 앱을 보고 있을 때는 폰이 알림을 안 띄워서 바로 보여 줘요
-        FirebaseMessaging.onMessage.listen(_openPush),
+        FirebaseMessaging.onMessageOpenedApp.listen((m) => _openPush(m.data)),
+        // 앱을 보고 있을 때는 폰이 알림을 안 띄워서 앱이 알려 줘요
+        FirebaseMessaging.onMessage.listen((m) => _openPush(m.data, opened: false)),
       ]);
       // 앱이 꺼져 있다가 알림으로 열렸을 때
       FirebaseMessaging.instance.getInitialMessage().then((m) {
-        if (m != null) _openPush(m);
+        if (m != null) _openPush(m.data);
       });
+      // 웹은 알림을 누르면 주소에 내용이 붙어서 열려요 (web/firebase-messaging-sw.js)
+      if (kIsWeb) WidgetsBinding.instance.addPostFrameCallback((_) => _openPush(Uri.base.queryParameters));
     }
   }
 
   final _subs = <StreamSubscription<RemoteMessage>>[];
 
-  /// 폰 알림 열기: 공지는 가운데 팝업, 등록 알림은 그 주 '이번 주' 화면, 피드백은 받은 피드백
-  Future<void> _openPush(RemoteMessage m) async {
+  /// 폰 알림 열기: 공지는 가운데 팝업, 등록 알림은 그 주 '이번 주' 화면, 피드백은 받은 피드백.
+  /// [opened]가 아니면(앱을 보고 있을 때 온 알림) 하던 화면을 바꾸지 않고 아래에 알려 주기만 해요. 공지 팝업은 바로 떠요.
+  Future<void> _openPush(Map<String, dynamic> data, {bool opened = true}) async {
     if (!mounted) return;
     final tab = ref.read(homeTabProvider.notifier);
-    switch (m.data) {
+    void tell(String text, VoidCallback open) => ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        action: opened ? null : SnackBarAction(label: '열기', onPressed: open),
+      ),
+    );
+    switch (data) {
       case {'type': 'notice', 'id': final String id}:
         try {
           final notice = await NoticeRepository(ref.read(firestoreProvider)).fetch(id);
@@ -101,12 +111,18 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         }
       case {'type': 'remind', 'course': final String course, 'week': final String week}:
         if (course != ref.read(selectedCourseIdProvider)) return;
-        Navigator.of(context).popUntil((r) => r.isFirst);
-        ref.read(pickedWeekProvider.notifier).state = (int.tryParse(week) ?? 1) - 1;
-        tab.state = HomeTab.week;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$week주차 출석을 등록해 주세요')));
-      case {'type': 'feedback'} when ref.read(isAdminProvider):
-        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FeedbackListScreen()));
+        void open() {
+          ref.read(pickedWeekProvider.notifier).state = (int.tryParse(week) ?? 1) - 1;
+          tab.state = HomeTab.week;
+        }
+        if (opened) open();
+        tell('$week주차 출석을 등록해 주세요', open);
+      case {'type': 'feedback'}:
+        // 앱이 막 켜졌으면 로그인 확인이 끝날 때까지 기다려요
+        await ref.read(authStateProvider.future);
+        if (!mounted || !ref.read(isAdminProvider)) return;
+        void open() => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FeedbackListScreen()));
+        opened ? open() : tell('새 피드백이 왔어요', open);
     }
   }
 

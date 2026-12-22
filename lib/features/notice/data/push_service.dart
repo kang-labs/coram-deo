@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/push_config.dart';
 
-/// 받을 알림 주제: 전체, 내 반, 나(등록 알림), 관리자면 피드백. push/worker.js와 같은 이름이에요.
+/// 받을 알림 주제: 전체, 내 반, 나(등록 알림), 관리자면 피드백. push/worker.mjs와 같은 이름이에요.
 Set<String> pushTopics(String? courseId, String uid, {bool admin = false}) => {
   'all',
   if (courseId != null) 'course_$courseId',
