@@ -2,13 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/widgets.dart';
 import '../../../core/models/course.dart';
 import '../../record/data/course_record.dart';
 import '../../record/logic/part_display.dart';
-import '../../record/logic/record_providers.dart';
+import '../../roster/logic/roster_providers.dart';
 import '../../record/ui/mark_glyph.dart';
 
 /// 표 크기 묶음. 가로 화면·내보내기 그림에서는 [compact]로 줄여 써요.
@@ -377,7 +378,7 @@ class RecordCellView extends StatelessWidget {
   final String noteTitle;
   final GridMetrics metrics;
 
-  /// 그 주가 시작됐는지 (요일 칸을 하나도 안 했으면 0으로 채워요, [weekCountsZero])
+  /// 그 주가 시작됐는지 (요일 칸을 하나도 안 했으면 0, 고르는 칸을 안 적었으면 점선으로 채워요, [weekCountsZero])
   final bool started;
 
   @override
@@ -411,8 +412,13 @@ class RecordCellView extends StatelessWidget {
       }
     }
     final mark = MarkValue.fromCode(entry.value);
-    if (mark == null) return const SizedBox.shrink();
-    final glyph = MarkGlyph(value: mark, color: markTone(mark).colors(p).$1, size: metrics.glyph);
+    if (mark == null) {
+      // 시작한 주의 안 적은 칸은 점선 동그라미
+      return !started || type.isScore
+          ? const SizedBox.shrink()
+          : Icon(LucideIcons.circleDashed, size: metrics.glyph, color: p.hint, semanticLabel: '안 적음');
+    }
+    final glyph = MarkGlyph(value: mark, type: type, color: markTone(mark).colors(p).$1, size: metrics.glyph);
     final note = entry.note;
     if (note == null) return glyph;
     return GestureDetector(
@@ -423,7 +429,7 @@ class RecordCellView extends StatelessWidget {
   }
 }
 
-/// 내 기록([courseRecordProvider])에서 칸 값을 읽는 칸. 그 칸 값만 watch 해서 체크 하나에 칸 하나만 다시 그려요.
+/// 내 기록([shownRecordProvider])에서 칸 값을 읽는 칸. 그 칸 값만 watch 해서 체크 하나에 칸 하나만 다시 그려요.
 class ProviderRecordCell extends ConsumerWidget {
   const ProviderRecordCell({
     super.key,
@@ -442,7 +448,7 @@ class ProviderRecordCell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entry = ref.watch(courseRecordProvider.select((r) => r.entry(week, item.id, part.id)));
+    final entry = ref.watch(shownRecordProvider.select((r) => r.entry(week, item.id, part.id)));
     return RecordCellView(entry: entry, type: part.type, noteTitle: '$week주 사유', metrics: metrics, started: started);
   }
 }

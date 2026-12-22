@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/layout.dart';
 import '../../../app/widgets.dart';
@@ -20,7 +21,7 @@ class ThisWeekTab extends ConsumerWidget {
     final index = ref.watch(shownWeekIndexProvider);
     if (index == null) {
       return const EmptyState(
-        icon: Icons.event_note_rounded,
+        icon: LucideIcons.calendarDays,
         title: '아직 일정표가 없어요',
         message: '관리자가 이 반의 일정을 넣으면 주마다 체크할 수 있어요.',
       );
@@ -94,7 +95,7 @@ class WeekSelector extends ConsumerWidget {
             IconButton(
               tooltip: '지난 주',
               onPressed: index > 0 ? () => go(index - 1) : null,
-              icon: const Icon(Icons.chevron_left_rounded, size: 32),
+              icon: const Icon(LucideIcons.chevronLeft, size: 32),
             ),
             Expanded(
               child: Column(
@@ -116,14 +117,14 @@ class WeekSelector extends ConsumerWidget {
             IconButton(
               tooltip: '다음 주',
               onPressed: index < count - 1 ? () => go(index + 1) : null,
-              icon: const Icon(Icons.chevron_right_rounded, size: 32),
+              icon: const Icon(LucideIcons.chevronRight, size: 32),
             ),
           ],
         ),
         if (current != null && current != index)
           TextButton.icon(
             onPressed: () => ref.read(pickedWeekProvider.notifier).state = null,
-            icon: const Icon(Icons.today_rounded, size: 18),
+            icon: const Icon(LucideIcons.calendarCheck, size: 18),
             label: const Text('이번 주로'),
           ),
       ],

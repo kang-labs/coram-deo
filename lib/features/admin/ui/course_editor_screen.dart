@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
@@ -8,10 +10,16 @@ import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
 import '../../../core/models/course_defaults.dart';
+import '../../../core/models/course_items.dart';
 import '../../../core/models/course_limits.dart';
+import '../../../core/models/course_template.dart';
 import '../../course/data/course_repository.dart';
 import '../../course/logic/course_providers.dart';
 import '../logic/course_validation.dart';
+import '../../score/ui/template_screens.dart';
+import '../../staff/logic/class_book.dart';
+import 'editor_field.dart';
+import 'items_editor_screen.dart';
 import 'leaders_sheet.dart';
 
 /// 반 편집: 기본 정보 / 일정표 / 체크 항목 / 기록요령. 저장을 눌러야 서버에 올라가요.
@@ -62,6 +70,15 @@ class _CourseEditorScreenState extends ConsumerState<CourseEditorScreen> {
     _draft = next;
     if (regenerate) _gen++;
   });
+
+  /// 과정 바꾸기. 새 반이고 항목을 아직 안 고쳤으면 그 과정 틀의 항목으로 시작해요.
+  void _setProgram(Program? p) {
+    final next = _draft.copyWith(program: p?.id ?? '');
+    List<ItemDef> itemsOf(Course c) =>
+        (ref.read(templatesProvider).valueOrNull?[CourseTemplate.idOf(c)] ?? CourseTemplate.standard).classItems;
+    final untouched = widget.isNew && listEquals(_draft.items, itemsOf(_draft));
+    _update(untouched ? next.copyWith(items: itemsOf(next)) : next);
+  }
 
   String? _validate() => validateCourse(_draft);
 
@@ -130,6 +147,8 @@ class _CourseEditorScreenState extends ConsumerState<CourseEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // 과정을 고를 때 바로 쓰게 틀을 미리 받아 둬요
+    ref.watch(templatesProvider);
     Widget section(_Section s) => switch (s) {
       _Section.basic => _BasicSection(
         draft: _draft,
@@ -137,9 +156,10 @@ class _CourseEditorScreenState extends ConsumerState<CourseEditorScreen> {
         onChanged: _update,
         isNew: widget.isNew,
         onLeadersSaved: _leadersSaved,
+        onProgram: _setProgram,
       ),
       _Section.schedule => _ScheduleSection(draft: _draft, gen: _gen, onChanged: _update),
-      _Section.items => _ItemsSection(draft: _draft, gen: _gen, onChanged: _update),
+      _Section.items => _ItemsSection(draft: _draft, onChanged: _update),
       _Section.guide => _GuideSection(draft: _draft, gen: _gen, onChanged: _update),
     };
     return PopScope(
@@ -178,39 +198,6 @@ class _CourseEditorScreenState extends ConsumerState<CourseEditorScreen> {
 
 typedef _OnChanged = void Function(Course next, {bool regenerate});
 
-/// 글자 입력 칸 하나. [fieldKey]가 같으면 다시 그려도 입력 중인 글자를 유지해요.
-Widget _field(
-  String fieldKey,
-  String label,
-  String initial,
-  ValueChanged<String> onChanged, {
-  int maxLines = 1,
-  String? hint,
-  TextInputType? keyboard,
-  int? maxLength,
-  bool showCounter = false,
-}) {
-  return Padding(
-    padding: const EdgeInsets.only(bottom: 12),
-    child: TextFormField(
-      key: ValueKey(fieldKey),
-      initialValue: initial,
-      onChanged: onChanged,
-      minLines: 1,
-      maxLines: maxLines,
-      keyboardType: maxLines > 1 ? TextInputType.multiline : keyboard,
-      maxLength: maxLength,
-      // 글자 수는 긴 글(기록요령)만 보여 줘요
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        isDense: true,
-        counterText: showCounter ? null : '',
-      ),
-    ),
-  );
-}
-
 /// 편집 탭 목록 여백 (아래는 시스템 바 높이까지)
 EdgeInsets _listPadding(BuildContext context) => AppLayout.listPadding(context, top: 16, bottom: 32);
 
@@ -221,6 +208,7 @@ class _BasicSection extends StatelessWidget {
     required this.onChanged,
     required this.isNew,
     required this.onLeadersSaved,
+    required this.onProgram,
   });
 
   final Course draft;
@@ -228,6 +216,7 @@ class _BasicSection extends StatelessWidget {
   final _OnChanged onChanged;
   final bool isNew;
   final void Function(Course Function(Course) apply) onLeadersSaved;
+  final ValueChanged<Program?> onProgram;
 
   @override
   Widget build(BuildContext context) {
@@ -235,7 +224,7 @@ class _BasicSection extends StatelessWidget {
     return ListView(
       padding: _listPadding(context),
       children: [
-        _field(
+        editorField(
           'name$gen',
           '반 이름',
           d.name,
@@ -248,10 +237,10 @@ class _BasicSection extends StatelessWidget {
           options: SelectPills.simple({for (final p in Program.values) p: p.label}),
           selected: d.programInfo,
           clearable: true,
-          onSelected: (v) => onChanged(d.copyWith(program: v?.id ?? '')),
+          onSelected: onProgram,
         ),
         const SizedBox(height: 16),
-        _field(
+        editorField(
           'cohort$gen',
           '기수 (숫자)',
           d.cohort == 0 ? '' : '${d.cohort}',
@@ -264,7 +253,7 @@ class _BasicSection extends StatelessWidget {
           style: const TextStyle(fontSize: 13),
         ),
         const SizedBox(height: 16),
-        _field(
+        editorField(
           'term$gen',
           '기수·학기 글 (과정을 안 고를 때만)',
           d.term,
@@ -279,7 +268,7 @@ class _BasicSection extends StatelessWidget {
           onSelected: (v) => onChanged(d.copyWith(weekday: v)),
         ),
         const SizedBox(height: 16),
-        _field(
+        editorField(
           'time$gen',
           '수업 시간',
           d.time,
@@ -287,7 +276,7 @@ class _BasicSection extends StatelessWidget {
           hint: '예: 18:00',
           maxLength: CourseLimits.time,
         ),
-        _field(
+        editorField(
           'order$gen',
           '순서 (작을수록 위)',
           '${d.order}',
@@ -309,7 +298,7 @@ class _BasicSection extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const CardHeader(icon: Icons.badge_rounded, title: '반장·총무·양육국'),
+              const CardHeader(icon: LucideIcons.idCard, title: '반장, 총무'),
               const SizedBox(height: 8),
               if (isNew)
                 const MutedText('반을 먼저 저장한 뒤 정할 수 있어요.', style: TextStyle(fontSize: 13))
@@ -350,7 +339,7 @@ class _DateButton extends StatelessWidget {
         );
         if (picked != null) onPicked(ymd(picked));
       },
-      icon: const Icon(Icons.calendar_today_rounded, size: 16),
+      icon: const Icon(LucideIcons.calendar, size: 16),
       // 한 줄로만, 그래도 좁으면 글자를 줄여요
       label: FittedBox(
         fit: BoxFit.scaleDown,
@@ -461,7 +450,7 @@ class _ScheduleSectionState extends State<_ScheduleSection> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const CardHeader(icon: Icons.date_range_rounded, title: '날짜 자동 채우기'),
+              const CardHeader(icon: LucideIcons.calendarRange, title: '날짜 자동 채우기'),
               const SizedBox(height: 12),
               Wrap(
                 spacing: 12,
@@ -481,13 +470,13 @@ class _ScheduleSectionState extends State<_ScheduleSection> {
                       IconButton(
                         tooltip: '한 주 빼기',
                         onPressed: _count > 1 ? () => setState(() => _count--) : null,
-                        icon: const Icon(Icons.remove_circle_outline_rounded),
+                        icon: const Icon(LucideIcons.circleMinus),
                       ),
                       Text('$_count주', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
                       IconButton(
                         tooltip: '한 주 더하기',
                         onPressed: _count < CourseLimits.weeks ? () => setState(() => _count++) : null,
-                        icon: const Icon(Icons.add_circle_outline_rounded),
+                        icon: const Icon(LucideIcons.circlePlus),
                       ),
                     ],
                   ),
@@ -538,7 +527,7 @@ class _ScheduleSectionState extends State<_ScheduleSection> {
                 ),
                 const SizedBox(height: 10),
                 for (final f in _weekFields)
-                  _field(
+                  editorField(
                     'w$i/${f.key}/$g',
                     f.label,
                     f.get(d.weeks[i]),
@@ -564,18 +553,18 @@ class _ScheduleSectionState extends State<_ScheduleSection> {
           children: [
             OutlinedButton.icon(
               onPressed: d.weeks.length >= CourseLimits.weeks ? null : _addWeek,
-              icon: const Icon(Icons.add_rounded),
+              icon: const Icon(LucideIcons.plus),
               label: const Text('주 하나 더하기'),
             ),
             OutlinedButton.icon(
               onPressed: d.weeks.isEmpty ? null : _removeLastWeek,
-              icon: const Icon(Icons.remove_rounded),
+              icon: const Icon(LucideIcons.minus),
               label: const Text('마지막 주 빼기'),
             ),
           ],
         ),
         const SizedBox(height: 24),
-        const CardHeader(icon: Icons.event_rounded, title: '추가 줄 (개강·졸업예배 등)', tone: Tone.accent),
+        const CardHeader(icon: LucideIcons.calendar, title: '추가 줄 (개강·졸업예배 등)', tone: Tone.accent),
         for (var i = 0; i < d.extras.length; i++) ...[
           const SizedBox(height: 12),
           SoftCard(
@@ -596,12 +585,12 @@ class _ScheduleSectionState extends State<_ScheduleSection> {
                       tooltip: '이 줄 지우기',
                       onPressed: () =>
                           widget.onChanged(d.copyWith(extras: [...d.extras]..removeAt(i)), regenerate: true),
-                      icon: const Icon(Icons.delete_outline_rounded),
+                      icon: const Icon(LucideIcons.trash2),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
-                _field(
+                editorField(
                   'e$i/label/$g',
                   '이름',
                   d.extras[i].label,
@@ -609,7 +598,7 @@ class _ScheduleSectionState extends State<_ScheduleSection> {
                   hint: '예: 개강',
                   maxLength: CourseLimits.extraLabel,
                 ),
-                _field(
+                editorField(
                   'e$i/title/$g',
                   '내용',
                   d.extras[i].title,
@@ -634,7 +623,7 @@ class _ScheduleSectionState extends State<_ScheduleSection> {
                   ),
                   regenerate: true,
                 ),
-          icon: const Icon(Icons.add_rounded),
+          icon: const Icon(LucideIcons.plus),
           label: const Text('줄 추가'),
         ),
       ],
@@ -657,183 +646,150 @@ final List<_WeekField> _weekFields = [
   (key: 'sharing', label: '나눔', multiline: true, get: (w) => w.sharing, set: (w, v) => w.copyWith(sharing: v)),
 ];
 
-class _ItemsSection extends StatelessWidget {
-  const _ItemsSection({required this.draft, required this.gen, required this.onChanged});
+/// 반마다 다른 항목: 칸마다 켜고 꺼요. 틀에만 있는 칸도 같이 보여요. 끈 칸은 점수에서도 빠져요.
+class _ItemsSection extends ConsumerStatefulWidget {
+  const _ItemsSection({required this.draft, required this.onChanged});
 
   final Course draft;
-  final int gen;
   final _OnChanged onChanged;
 
-  List<ItemDef> get items => draft.items;
+  @override
+  ConsumerState<_ItemsSection> createState() => _ItemsSectionState();
+}
 
-  void _setItem(int i, ItemDef item, {bool regenerate = false}) =>
-      onChanged(draft.copyWith(items: [...items]..[i] = item), regenerate: regenerate);
+class _ItemsSectionState extends ConsumerState<_ItemsSection> with AutomaticKeepAliveClientMixin {
+  /// 행복모임은 반마다 둘 중 하나거나 없어요. 같은 항목에 이름만 달라서 바꿔도 기록과 배점이 이어져요.
+  static const _happyId = 'happy', _happyLabels = ['행복모임', '행복모임 인도'];
 
-  void _setPart(int i, int k, PartDef part, {bool regenerate = false}) =>
-      _setItem(i, items[i].copyWith(parts: [...items[i].parts]..[k] = part), regenerate: regenerate);
+  /// 이 화면에서 끈 칸도 다시 켤 수 있게 처음 항목을 기억해요
+  late List<ItemDef> _known = widget.draft.items;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  Course get _d => widget.draft;
+
+  void _set(List<ItemDef> items) => widget.onChanged(_d.copyWith(items: items));
+
+  void _openEditor({bool add = false}) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      builder: (_) => ItemsEditorScreen(
+        title: '이름, 순서, 항목',
+        initial: _d.items,
+        addNew: add,
+        onChanged: (items) {
+          setState(() => _known = allKnownItems(items, _known));
+          _set(items);
+        },
+      ),
+    ),
+  );
+
+  Future<void> _toggle(List<ItemDef> known, ItemDef item, PartDef part, bool on, bool inTemplate) async {
+    if (!on && !inTemplate) {
+      final ok = await showConfirmDialog(
+        context,
+        title: '${partTitle(item, part)}을(를) 끌까요?',
+        body: '이 반에만 있는 항목이라, 끄고 저장하면 이 목록에서도 사라져요.',
+        ok: '끄기',
+      );
+      if (!ok) return;
+    }
+    _set(on ? withPart(_d.items, known, item.id, part.id) : withoutPart(_d.items, item.id, part.id));
+  }
+
+  Widget _row(String title, bool on, ValueChanged<bool> onChanged, {String? note, VoidCallback? onNote}) =>
+      SwitchListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+        title: Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        subtitle: !on
+            ? const Text('점수에서 빠져요')
+            : note == null
+            ? null
+            : Align(
+                alignment: Alignment.centerLeft,
+                child: OutlinedButton(
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 36)),
+                  onPressed: onNote,
+                  child: Text(note),
+                ),
+              ),
+        value: on,
+        onChanged: onChanged,
+      );
+
+  Future<void> _setMinus(ItemDef item, PartDef part) async {
+    final minus = await showMinusDialog(context, title: partTitle(item, part), part: part);
+    if (minus == null) return;
+    _set([
+      for (final i in _d.items)
+        i.id != item.id
+            ? i
+            : i.copyWith(parts: [for (final p in i.parts) p.id != part.id ? p : p.copyWith(minus: minus)]),
+    ]);
+  }
 
   @override
   Widget build(BuildContext context) {
-    return ReorderableListView.builder(
-      padding: _listPadding(context),
-      buildDefaultDragHandles: false,
-      header: const Padding(
-        padding: EdgeInsets.only(bottom: 12),
-        child: MutedText('왼쪽 손잡이를 끌어 순서를 바꿔요. 항목을 지우면 그 항목의 체크 기록이 화면에서 안 보이게 돼요.', style: TextStyle(fontSize: 13)),
-      ),
-      footer: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: OutlinedButton.icon(
-          onPressed: items.length >= CourseLimits.items
-              ? null
-              : () => onChanged(
-                  draft.copyWith(
-                    items: [
-                      ...items,
-                      ItemDef(
-                        id: newItemId(items.map((e) => e.id)),
-                        label: '',
-                        parts: [PartDef(id: newPartId(const []), label: '', type: PartType.mark)],
-                      ),
-                    ],
-                  ),
-                ),
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('항목 추가'),
-        ),
-      ),
-      itemCount: items.length,
-      onReorderItem: (from, to) {
-        final list = [...items];
-        list.insert(to, list.removeAt(from));
-        onChanged(draft.copyWith(items: list));
-      },
-      itemBuilder: (context, i) {
-        final item = items[i];
-        final typeOptions = {for (final t in PartType.values) t: t.label};
-        return Padding(
-          key: ValueKey(item.id),
-          padding: const EdgeInsets.only(bottom: 12),
-          child: SoftCard(
-            padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ReorderableDragStartListener(
-                      index: i,
-                      child: const Padding(padding: EdgeInsets.all(10), child: Icon(Icons.drag_indicator_rounded)),
-                    ),
-                    Expanded(
-                      child: _field(
-                        '${item.id}/label/$gen',
-                        '항목 이름',
-                        item.label,
-                        (v) => _setItem(i, item.copyWith(label: v)),
-                        maxLength: CourseLimits.itemLabel,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: '항목 지우기',
-                      onPressed: () async {
-                        final ok = await showConfirmDialog(
-                          context,
-                          title: '${item.label.isEmpty ? '이 항목' : item.label}을(를) 지울까요?',
-                          body: '저장하면 사람들 화면에서 이 항목이 사라져요.',
-                          ok: '지우기',
-                        );
-                        if (ok) onChanged(draft.copyWith(items: [...items]..removeAt(i)), regenerate: true);
-                      },
-                      icon: const Icon(Icons.delete_outline_rounded),
-                    ),
-                  ],
-                ),
-                for (var k = 0; k < item.parts.length; k++)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 44),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // 칸 이름 아래에 종류를 둬요 (좁은 화면에서도 넘치지 않게)
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              _field(
-                                '${item.id}/${item.parts[k].id}/$gen',
-                                '칸 ${k + 1} 이름',
-                                item.parts[k].label,
-                                (v) => _setPart(i, k, item.parts[k].copyWith(label: v)),
-                                maxLength: CourseLimits.partLabel,
-                              ),
-                              AppDropdown<PartType>(
-                                expand: true,
-                                options: typeOptions,
-                                value: item.parts[k].type,
-                                onChanged: (t) => _setPart(i, k, item.parts[k].copyWith(type: t)),
-                              ),
-                              // ·가 있는 칸(mark)만: · 고를 때 사유를 받을지
-                              if (item.parts[k].type == PartType.mark)
-                                SwitchListTile(
-                                  contentPadding: EdgeInsets.zero,
-                                  dense: true,
-                                  title: const Text('· 고를 때 사유 받기'),
-                                  value: item.parts[k].dotReason,
-                                  onChanged: (v) => _setPart(i, k, item.parts[k].copyWith(dotReason: v)),
-                                ),
-                              const SizedBox(height: 14),
-                            ],
-                          ),
-                        ),
-                        IconButton(
-                          tooltip: '칸 지우기',
-                          onPressed: item.parts.length > 1
-                              ? () => _setItem(i, item.copyWith(parts: [...item.parts]..removeAt(k)), regenerate: true)
-                              : null,
-                          icon: const Icon(Icons.remove_circle_outline_rounded),
-                        ),
+    super.build(context);
+    final template = ref.watch(templatesProvider).valueOrNull?[CourseTemplate.idOf(_d)] ?? CourseTemplate.standard;
+    final known = allKnownItems(allKnownItems(_d.items, _known), template.items);
+    ItemDef? current(ItemDef i, PartDef p) =>
+        _d.items.where((e) => e.id == i.id && e.parts.any((q) => q.id == p.id)).firstOrNull;
+    final happy = _d.items.where((i) => i.id == _happyId).firstOrNull;
+    final rows = <Widget>[
+      for (final i in known)
+        if (i.id == _happyId && i.parts.length == 1)
+          for (final label in _happyLabels)
+            _row(
+              label,
+              happy != null && happy.label.contains('인도') == label.contains('인도'),
+              (on) => _set(
+                !on
+                    ? withoutPart(_d.items, i.id, i.parts.first.id)
+                    : [
+                        for (final e in withPart(_d.items, known, i.id, i.parts.first.id))
+                          e.id == i.id ? e.copyWith(label: label) : e,
                       ],
-                    ),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.only(left: 36),
-                  child: Row(
-                    children: [
-                      TextButton.icon(
-                        onPressed: item.parts.length >= CourseLimits.partsPerItem
-                            ? null
-                            : () => _setItem(
-                                i,
-                                item.copyWith(
-                                  parts: [
-                                    ...item.parts,
-                                    PartDef(id: newPartId(item.parts.map((p) => p.id)), label: '', type: PartType.mark),
-                                  ],
-                                ),
-                              ),
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: const Text('칸 추가'),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'id: ${item.id}',
-                          textAlign: TextAlign.end,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11, color: context.palette.inkSoft),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
-                  ),
-                ),
-              ],
+              ),
+            )
+        else
+          for (final p in i.parts)
+            _row(
+              partTitle(i, p),
+              current(i, p) != null,
+              (on) => _toggle(known, i, p, on, template.has(i.id, p.id)),
+              note: template.has(i.id, p.id) || p.type.isScore
+                  ? null
+                  : '이 반에만 있는 항목, ${minusLabel((current(i, p) ?? i).parts.firstWhere((q) => q.id == p.id))}',
+              onNote: () => _setMinus(i, (current(i, p) ?? i).parts.firstWhere((q) => q.id == p.id)),
             ),
+    ];
+    return ListView(
+      padding: _listPadding(context),
+      children: [
+        MutedText(
+          '${_d.programInfo?.label ?? '기본'} 틀에서 가져왔어요. 이 반에 없는 항목은 꺼 주세요. 꺼도 체크 기록은 남아요.',
+          style: const TextStyle(fontSize: 13),
+        ),
+        const SizedBox(height: 12),
+        SoftCard(
+          padding: EdgeInsets.zero,
+          child: Column(
+            children: [
+              for (var k = 0; k < rows.length; k++) ...[if (k > 0) const Divider(), rows[k]],
+            ],
           ),
-        );
-      },
+        ),
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          onPressed: _d.items.length >= CourseLimits.items ? null : () => _openEditor(add: true),
+          icon: const Icon(LucideIcons.plus),
+          label: const Text('이 반에만 있는 항목 넣기'),
+        ),
+        const SizedBox(height: 8),
+        TextButton(onPressed: _openEditor, child: const Text('이름과 순서 바꾸기')),
+      ],
     );
   }
 }
@@ -850,7 +806,7 @@ class _GuideSection extends StatelessWidget {
     return ListView(
       padding: _listPadding(context),
       children: [
-        _field(
+        editorField(
           'guide$gen',
           '기록요령',
           draft.guide,
@@ -866,7 +822,7 @@ class _GuideSection extends StatelessWidget {
               final ok = await showConfirmDialog(context, title: '기본 글로 되돌릴까요?', body: '지금 적은 글은 사라져요.', ok: '되돌리기');
               if (ok) onChanged(draft.copyWith(guide: defaultGuide), regenerate: true);
             },
-            icon: const Icon(Icons.restore_rounded, size: 18),
+            icon: const Icon(LucideIcons.rotateCcw, size: 18),
             label: const Text('기본 글로 되돌리기'),
           ),
         ),
@@ -898,7 +854,7 @@ class _VersesEditor extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [
-                    _field(
+                    editorField(
                       '$keyPrefix/v$k/ref/$gen',
                       '장절 ${k + 1}',
                       verses[k].ref,
@@ -906,7 +862,7 @@ class _VersesEditor extends StatelessWidget {
                       hint: '예: 요 4:35',
                       maxLength: CourseLimits.verseRef,
                     ),
-                    _field(
+                    editorField(
                       '$keyPrefix/v$k/text/$gen',
                       '본문 (비우면 장절만 보여요)',
                       verses[k].text,
@@ -920,7 +876,7 @@ class _VersesEditor extends StatelessWidget {
               IconButton(
                 tooltip: '구절 지우기',
                 onPressed: () => onChanged([...verses]..removeAt(k), regenerate: true),
-                icon: const Icon(Icons.remove_circle_outline_rounded),
+                icon: const Icon(LucideIcons.circleMinus),
               ),
             ],
           ),
@@ -930,7 +886,7 @@ class _VersesEditor extends StatelessWidget {
             onPressed: verses.length >= CourseLimits.versesPerWeek
                 ? null
                 : () => onChanged([...verses, const Verse(ref: '')], regenerate: true),
-            icon: const Icon(Icons.add_rounded, size: 18),
+            icon: const Icon(LucideIcons.plus, size: 18),
             label: const Text('구절 추가'),
           ),
         ),

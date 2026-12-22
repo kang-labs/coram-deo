@@ -1,15 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
+import '../../roster/logic/roster_providers.dart';
 import '../../week/logic/week_math.dart';
 import '../../week/logic/week_providers.dart';
 import '../logic/part_display.dart';
 import '../logic/record_providers.dart';
 import 'mark_glyph.dart';
+
+/// 고르는 칸의 알약들과 그 앞 그림 (이번 주 화면, 양육국 고치기 창이 같이 써요)
+List<PillOption<String>> markOptions(PartType type) => [
+  for (final v in type.choices) (value: v.code, label: type.labelOf(v), tone: markTone(v)),
+];
+
+Widget Function(String, Color) markPill(PartType type) =>
+    (code, color) => MarkGlyph(value: MarkValue.fromCode(code)!, type: type, color: color);
 
 /// 한 칸이 어느 주·항목·칸인지
 typedef PartRef = ({int week, String itemId, String partId});
@@ -76,11 +86,33 @@ class PartInput extends StatelessWidget {
         ? const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)
         : const TextStyle(fontSize: 14, fontWeight: FontWeight.w700);
     final labelText = Text(label, style: labelStyle);
-    final input = switch (part.type) {
+    final editable = switch (part.type) {
       PartType.days => _DailyInput(part: part, pref: ref, classDate: classDate, label: labelText),
       PartType.score => _ScoreInput(part: part, pref: ref, classDate: classDate, label: labelText),
       _ => _ChoiceInput(part: part, pref: ref, classDate: classDate, label: labelText),
     };
+    // 양육국이 고친 칸은 값만 보여 주고 못 바꿔요
+    final input = Consumer(
+      builder: (context, r, child) {
+        final locked = r.watch(myFixesProvider.select((f) => f.at(ref.week, ref.itemId, ref.partId) != null));
+        if (!locked) return child!;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            IgnorePointer(child: child),
+            const SizedBox(height: 6),
+            const Row(
+              children: [
+                Icon(LucideIcons.lock, size: 14),
+                SizedBox(width: 4),
+                Expanded(child: MutedText('양육국이 고친 칸이라 바꿀 수 없어요', style: TextStyle(fontSize: 13))),
+              ],
+            ),
+          ],
+        );
+      },
+      child: editable,
+    );
     if (groupTitle == null) return input;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -93,7 +125,7 @@ class PartInput extends StatelessWidget {
   }
 }
 
-/// ○ / X / ·, ○ / X / 지각 고르기 (다시 누르면 비움). 그 주가 시작 전이면 고를 수 없어요.
+/// 출석/지각/결석, 했어요/안 했어요/사유 고르기 (다시 누르면 비움). 그 주가 시작 전이면 고를 수 없어요.
 class _ChoiceInput extends ConsumerWidget {
   const _ChoiceInput({required this.part, required this.pref, required this.classDate, required this.label});
 
@@ -106,7 +138,7 @@ class _ChoiceInput extends ConsumerWidget {
   Future<String?> _askNote(BuildContext context, String? current) => showTextInputDialog(
     context,
     title: '사유',
-    label: '왜 ·인지 적어 주세요',
+    label: '어떤 사유인지 적어 주세요',
     hint: '예: 휴일',
     initialValue: current ?? '',
     maxLength: noteMaxLength,
@@ -127,24 +159,19 @@ class _ChoiceInput extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entry = ref.watch(courseRecordProvider.select((r) => r.entry(pref.week, pref.itemId, pref.partId)));
+    final entry = ref.watch(shownRecordProvider.select((r) => r.entry(pref.week, pref.itemId, pref.partId)));
     final value = entry.value;
     final note = entry.note;
     final started = ref.watch(todayProvider.select((t) => weekStarted(classDate, t)));
-    final row = Row(
+    final row = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(child: label),
+        label,
+        const SizedBox(height: 8),
         SelectPills<String>(
-          // '지각'도 ○·X와 같은 폭이 되게 넉넉히 → 줄마다 버튼 위치가 맞아요
-          minWidth: 64,
           clearable: true,
-          options: [for (final v in part.type.choices) (value: v.code, label: v.buttonLabel, tone: markTone(v))],
-          glyph: (code, color, on) => MarkGlyph(
-            value: MarkValue.fromCode(code)!,
-            label: MarkValue.fromCode(code)!.buttonLabel,
-            // 안 고른 표시는 흐리게
-            color: on ? color : context.palette.hint,
-          ),
+          options: markOptions(part.type),
+          glyph: markPill(part.type),
           selected: value is String ? value : null,
           onSelected: !started ? null : (v) => _select(context, ref, v, note),
         ),
@@ -164,7 +191,7 @@ class _ChoiceInput extends ConsumerWidget {
             padding: const EdgeInsets.only(top: 6, bottom: 2),
             child: Row(
               children: [
-                Icon(Icons.edit_note_rounded, size: 16, color: context.palette.inkSoft),
+                Icon(LucideIcons.notebookPen, size: 16, color: context.palette.inkSoft),
                 const SizedBox(width: 4),
                 Expanded(child: MutedText('사유: $note', style: const TextStyle(fontSize: 13))),
               ],
@@ -207,12 +234,13 @@ class _ScoreInput extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final value = ref.watch(courseRecordProvider.select((r) => r.entry(pref.week, pref.itemId, pref.partId))).value;
+    final value = ref.watch(shownRecordProvider.select((r) => r.entry(pref.week, pref.itemId, pref.partId))).value;
     final started = ref.watch(todayProvider.select((t) => weekStarted(classDate, t)));
     final text = scoreText(value);
-    // 예전에 ○/X/·로 체크한 값이면 그 글자를 보여 줘요(새로 적으면 바뀌어요)
-    final shown = text.isNotEmpty ? text : (MarkValue.fromCode(value)?.symbol ?? '점수 적기');
-    final filled = text.isNotEmpty || MarkValue.fromCode(value) != null;
+    // 예전에 고르는 칸이었을 때 체크한 값이면 그 이름을 보여 줘요(새로 적으면 바뀌어요)
+    final old = MarkValue.fromCode(value);
+    final shown = text.isNotEmpty ? text : (old == null ? '점수 적기' : part.type.labelOf(old));
+    final filled = text.isNotEmpty || old != null;
     return Row(
       children: [
         Expanded(child: label),
@@ -238,7 +266,7 @@ class _DailyInput extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final mask = ref.watch(courseRecordProvider.select((r) => r.mask(pref.week, pref.itemId, pref.partId)));
+    final mask = ref.watch(shownRecordProvider.select((r) => r.mask(pref.week, pref.itemId, pref.partId)));
     final today = ref.watch(todayProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

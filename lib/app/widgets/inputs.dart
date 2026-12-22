@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../theme.dart';
 import 'badges.dart';
@@ -17,11 +18,11 @@ class SheetLabel extends StatelessWidget {
   );
 }
 
-/// 선택지 하나 (값, 표시 글자, 골랐을 때 색)
+/// 선택지 하나 (값, 표시 글자, 안 골랐을 때 표시 그림의 색)
 typedef PillOption<T> = ({T value, String label, Tone tone});
 
 /// 여러 개 중 하나를 고르는 알약 줄. 애니메이션 없이 바로 바뀝니다.
-/// 고른 알약은 옅은 색 바탕 + 진한 글자, 안 고른 알약은 테두리만 있는 흐린 글자예요.
+/// 고른 알약은 진한 바탕 + 밝은 글자, 안 고른 알약은 테두리만 있는 흐린 글자예요.
 /// [clearable]이면 고른 알약을 다시 누를 때 null(비움)로 돌아갑니다.
 class SelectPills<T> extends StatelessWidget {
   const SelectPills({
@@ -30,7 +31,6 @@ class SelectPills<T> extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.clearable = false,
-    this.minWidth = 0,
     this.glyph,
   });
 
@@ -42,11 +42,8 @@ class SelectPills<T> extends StatelessWidget {
   final ValueChanged<T?>? onSelected;
   final bool clearable;
 
-  /// 알약 최소 폭 (○ X 같은 한 글자 알약을 누르기 쉽게)
-  final double minWidth;
-
-  /// 글자 대신 그릴 표시 (값, 색, 골랐는지). 없으면 [PillOption.label] 글자.
-  final Widget Function(T value, Color color, bool selected)? glyph;
+  /// 글자 왼쪽에 그릴 표시 (값, 색)
+  final Widget Function(T value, Color color)? glyph;
 
   /// 글자 하나짜리 선택지를 만드는 도우미 (색은 기본 주 색)
   static List<PillOption<T>> simple<T>(Map<T, String> map) => [
@@ -62,35 +59,43 @@ class SelectPills<T> extends StatelessWidget {
 
   Widget _pill(AppPalette p, PillOption<T> o, bool enabled) {
     final on = o.value == selected;
-    final (fg, soft) = o.tone.colors(p);
-    final color = on ? fg : (enabled ? p.inkSoft : p.hint);
+    final color = on ? p.onPrimary : (enabled ? p.inkSoft : p.hint);
     return Semantics(
       button: true,
       selected: on,
       enabled: enabled,
       label: o.label,
-      excludeSemantics: glyph != null,
+      excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: !enabled ? null : () => onSelected!(clearable && on ? null : o.value),
         child: Container(
-          constraints: BoxConstraints(minWidth: minWidth, minHeight: 40),
+          constraints: BoxConstraints(minHeight: 40),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
           decoration: BoxDecoration(
-            color: on ? soft : (enabled ? p.surface : p.surfaceMuted),
+            color: on ? p.primary : (enabled ? p.surface : p.surfaceMuted),
             borderRadius: BorderRadius.circular(100),
-            border: Border.all(color: on ? fg.withValues(alpha: 0.55) : p.line, width: 1.5),
+            border: Border.all(color: on ? p.primary : p.line, width: 1.5),
           ),
           // 가운데 정렬하되 알약 폭은 글자만큼만 (Container alignment는 Wrap 안에서 한 줄을 다 차지해요)
           child: Center(
             widthFactor: 1,
             heightFactor: 1,
-            child: glyph != null
-                ? glyph!(o.value, color, on)
-                : Text(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (glyph != null) ...[
+                  ExcludeSemantics(child: glyph!(o.value, on || !enabled ? color : o.tone.colors(p).$1)),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
                     o.label,
                     style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color),
                   ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -129,7 +134,7 @@ class AppDropdown<T> extends StatelessWidget {
           isExpanded: expand,
           borderRadius: BorderRadius.circular(18),
           dropdownColor: p.surface,
-          icon: Icon(Icons.expand_more_rounded, size: 20, color: p.inkSoft),
+          icon: Icon(LucideIcons.chevronDown, size: 20, color: p.inkSoft),
           style: style.copyWith(color: p.ink),
           selectedItemBuilder: (_) => [
             for (final label in options.values)

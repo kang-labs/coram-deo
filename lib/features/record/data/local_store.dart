@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/models/course.dart';
 import 'course_record.dart';
+import 'fixes.dart';
 
 /// 폰에 저장하는 값들 (고른 반, 내 이름, 반별 체크 기록, 지난 출석부용 반 사본).
 class LocalStore {
@@ -56,6 +57,14 @@ class LocalStore {
   Future<void> setName(String name) => _prefs.setString(nameKey, name);
 
   CourseRecord record(String courseId) => CourseRecord.fromJson(_prefs.getString(recordKey(courseId)));
+
+  /// 양육국이 고친 칸 사본 (인터넷이 없을 때와 지난 출석부에서도 보이게)
+  static String _fixesKey(String courseId) => 'fix.$courseId';
+
+  Fixes fixes(String courseId) => Fixes.fromJson(_prefs.getString(_fixesKey(courseId)));
+
+  Future<void> saveFixes(String courseId, Fixes fixes) =>
+      fixes.isEmpty ? _prefs.remove(_fixesKey(courseId)) : _prefs.setString(_fixesKey(courseId), fixes.toJson());
 
   /// SharedPreferences는 메모리 값을 바로 바꾸고 디스크 쓰기만 뒤에서 하므로, 체크할 때마다 바로 저장해도 가벼워요.
   Future<void> saveRecord(String courseId, CourseRecord record) =>

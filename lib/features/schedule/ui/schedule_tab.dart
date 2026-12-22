@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/layout.dart';
 import '../../../app/widgets.dart';
@@ -39,7 +40,7 @@ class ScheduleTab extends ConsumerWidget {
     final p = context.palette;
     final entries = scheduleEntries(course);
     if (entries.isEmpty) {
-      return const EmptyState(icon: Icons.event_note_rounded, title: '아직 일정표가 없어요', message: '관리자가 일정을 넣으면 여기에 보여요.');
+      return const EmptyState(icon: LucideIcons.calendarDays, title: '아직 일정표가 없어요', message: '관리자가 일정을 넣으면 여기에 보여요.');
     }
     final current = ref.watch(todayWeekIndexProvider);
     return ListView.separated(

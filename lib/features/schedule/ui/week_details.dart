@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/widgets.dart';
 import '../../../core/models/course.dart';
@@ -15,9 +16,9 @@ class WeekDetails extends StatelessWidget {
 
   /// 글 한 줄짜리 칸 (아이콘, 이름, 글). 암송구절은 따로 그려요.
   static List<(IconData, String, String)> textRowsOf(WeekInfo w) => [
-    (Icons.book_rounded, '교재', w.book),
-    (Icons.menu_book_rounded, '훈련 내용', w.title),
-    (Icons.forum_rounded, '나눔', w.sharing),
+    (LucideIcons.book, '교재', w.book),
+    (LucideIcons.bookOpen, '훈련 내용', w.title),
+    (LucideIcons.messagesSquare, '나눔', w.sharing),
   ];
 
   static List<Verse> versesOf(WeekInfo w) => [
@@ -42,7 +43,7 @@ class WeekDetails extends StatelessWidget {
       for (final r in before) _LabeledRow(icon: r.$1, label: r.$2, child: _plain(r.$3)),
       if (verses.isNotEmpty)
         _LabeledRow(
-          icon: Icons.format_quote_rounded,
+          icon: LucideIcons.quote,
           label: '암송구절',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

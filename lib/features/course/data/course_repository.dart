@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/models/course.dart';
 import '../../../core/models/course_defaults.dart' show defaultWeekCount;
 
-/// Firestore `courses/{id}` 읽기·쓰기. 읽기는 누구나, 쓰기는 관리자만(firestore.rules).
+/// Firestore `courses/{id}` 읽기·쓰기. 읽기는 누구나, 쓰기는 관리자와 양육국만(firestore.rules).
 /// 안드로이드는 오프라인 캐시가 기본으로 켜져 있어서, 한 번 받은 반은 인터넷 없이도 보여요.
 class CourseRepository {
   CourseRepository(this._db);

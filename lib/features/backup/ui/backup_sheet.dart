@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
@@ -19,7 +20,7 @@ void showBackupSheet(BuildContext context) {
         shrinkWrap: true,
         padding: const EdgeInsets.fromLTRB(AppLayout.sidePadding, 0, AppLayout.sidePadding, 16),
         children: [
-          const CardHeader(icon: Icons.save_alt_rounded, title: '기록 저장·불러오기', tone: Tone.primary),
+          const CardHeader(icon: LucideIcons.save, title: '기록 저장·불러오기', tone: Tone.primary),
           const SizedBox(height: 8),
           const MutedText(
             '체크 기록은 이 폰에 있어요(반장·총무가 보는 사본은 새 폰으로 다시 받아 올 수 없어요). 폰을 바꾸거나 앱을 다시 깔기 전에 파일로 저장하고, 새 폰에서 불러오면 그대로 이어서 쓸 수 있어요.',
@@ -28,13 +29,13 @@ void showBackupSheet(BuildContext context) {
           const SizedBox(height: 16),
           FilledButton.icon(
             onPressed: () => _save(sheet, ref),
-            icon: const Icon(Icons.file_download_rounded),
+            icon: const Icon(LucideIcons.download),
             label: const Text('파일로 저장하기'),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => _load(sheet, ref),
-            icon: const Icon(Icons.file_upload_rounded),
+            icon: const Icon(LucideIcons.upload),
             label: const Text('파일에서 불러오기'),
           ),
         ],

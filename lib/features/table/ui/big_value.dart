@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../app/widgets.dart';
 import '../../../core/models/course.dart';
 import '../../record/logic/part_display.dart';
-import '../../record/logic/record_providers.dart';
+import '../../roster/logic/roster_providers.dart';
 import '../../record/ui/mark_glyph.dart';
 import '../../week/logic/week_math.dart';
 
@@ -33,7 +33,7 @@ class BigValue extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final p = context.palette;
-    final entry = ref.watch(courseRecordProvider.select((r) => r.entry(week, itemId, part.id)));
+    final entry = ref.watch(shownRecordProvider.select((r) => r.entry(week, itemId, part.id)));
     final small = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.inkSoft);
     final core = _core(context, ref, entry.value, small);
     final row = subLabel == null
@@ -83,7 +83,7 @@ class BigValue extends ConsumerWidget {
     if (!part.type.isDaily) {
       final mark = MarkValue.fromCode(value);
       if (mark == null) return dash;
-      return box(MarkGlyph(value: mark, color: markTone(mark).colors(p).$1, size: 30));
+      return box(MarkGlyph(value: mark, type: part.type, color: markTone(mark).colors(p).$1, size: 30));
     }
 
     final mask = value is int ? value : 0;

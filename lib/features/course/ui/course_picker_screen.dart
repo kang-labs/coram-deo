@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/layout.dart';
 import '../../../app/sheets.dart';
@@ -8,6 +9,7 @@ import '../../../core/models/course.dart';
 import '../../install/ui/install_guide.dart';
 import '../../record/logic/record_providers.dart';
 import '../../roster/logic/roster_providers.dart';
+import '../../staff/ui/staff_login_screen.dart';
 import '../logic/course_providers.dart';
 
 /// 처음 실행: 반 고르기 → 이번 주 화면
@@ -30,12 +32,24 @@ class CoursePickerScreen extends ConsumerWidget {
                       children: [
                         Text('하나님앞에서', style: Theme.of(context).textTheme.headlineMedium),
                         const SizedBox(height: 8),
-                        const MutedText('내가 듣는 반을 골라 주세요. 체크 기록은 이 폰에 저장되고, 그 반 반장·총무와 관리자도 출석부로 볼 수 있어요.'),
+                        const MutedText('내가 듣는 반을 골라 주세요. 체크 기록은 이 폰에 저장되고, 그 반 반장, 총무와 양육국도 출석부로 볼 수 있어요.'),
                         const SizedBox(height: 16),
                       ],
                     ),
                   ),
                   CourseListSliver(onPicked: (c) => ref.read(selectedCourseIdProvider.notifier).select(c.id)),
+                  // 반을 안 듣는 양육국 사람도 여기서 들어가요
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 24),
+                      child: TextButton(
+                        onPressed: () =>
+                            Navigator.of(context)
+                                .push(MaterialPageRoute<void>(builder: (_) => const StaffLoginScreen())),
+                        child: const Text('양육국 로그인'),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -91,14 +105,20 @@ class CourseListSliver extends ConsumerWidget {
       loading: () => fill(const Center(child: CircularProgressIndicator())),
       error: (e, _) => fill(
         EmptyState(
-          icon: Icons.cloud_off_rounded,
+          icon: LucideIcons.cloudOff,
           title: '반 목록을 못 불러왔어요',
           message: '인터넷 연결을 확인하고 다시 열어 주세요.',
           action: OutlinedButton(onPressed: () => ref.invalidate(allCoursesProvider), child: const Text('다시 시도')),
         ),
       ),
       data: (list) => list.isEmpty
-          ? fill(const EmptyState(icon: Icons.school_rounded, title: '아직 열린 반이 없어요', message: '관리자가 반을 등록하면 여기에 보여요.'))
+          ? fill(
+              const EmptyState(
+                icon: LucideIcons.graduationCap,
+                title: '아직 열린 반이 없어요',
+                message: '관리자가 반을 등록하면 여기에 보여요.',
+              ),
+            )
           : SliverPadding(
               padding: const EdgeInsets.fromLTRB(AppLayout.sidePadding, 0, AppLayout.sidePadding, 24),
               sliver: SliverList.list(
@@ -174,7 +194,7 @@ class _CourseCard extends StatelessWidget {
       onTap: onTap,
       child: Row(
         children: [
-          IconBubble(icon: Icons.school_rounded, tone: selected ? Tone.primary : Tone.accent, size: 40),
+          IconBubble(icon: LucideIcons.graduationCap, tone: selected ? Tone.primary : Tone.accent, size: 40),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -185,7 +205,7 @@ class _CourseCard extends StatelessWidget {
               ],
             ),
           ),
-          if (selected) Icon(Icons.check_rounded, color: context.palette.primary),
+          if (selected) Icon(LucideIcons.check, color: context.palette.primary),
         ],
       ),
     );

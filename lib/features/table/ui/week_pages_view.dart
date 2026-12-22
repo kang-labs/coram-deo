@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/layout.dart';
 import '../../../app/widgets.dart';
@@ -53,7 +54,7 @@ class _WeekPagesViewState extends ConsumerState<WeekPagesView> {
             IconButton(
               tooltip: '지난 주',
               onPressed: page > 0 ? () => _go(page - 1) : null,
-              icon: const Icon(Icons.chevron_left_rounded, size: 32),
+              icon: const Icon(LucideIcons.chevronLeft, size: 32),
             ),
             Expanded(
               child: Column(
@@ -75,7 +76,7 @@ class _WeekPagesViewState extends ConsumerState<WeekPagesView> {
             IconButton(
               tooltip: '다음 주',
               onPressed: page < weeks.length - 1 ? () => _go(page + 1) : null,
-              icon: const Icon(Icons.chevron_right_rounded, size: 32),
+              icon: const Icon(LucideIcons.chevronRight, size: 32),
             ),
           ],
         ),
@@ -116,7 +117,7 @@ class _WeekPage extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
             child: Row(
               children: [
-                Icon(Icons.event_busy_rounded, color: p.inkSoft),
+                Icon(LucideIcons.calendarX, color: p.inkSoft),
                 const SizedBox(width: 10),
                 const Expanded(
                   child: Text('휴강 주예요', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
@@ -143,7 +144,7 @@ class _WeekPage extends StatelessWidget {
         if (onEdit != null)
           OutlinedButton.icon(
             onPressed: onEdit,
-            icon: const Icon(Icons.edit_rounded),
+            icon: const Icon(LucideIcons.pencil),
             label: Text('${index + 1}주차 체크하러 가기'),
           ),
       ],

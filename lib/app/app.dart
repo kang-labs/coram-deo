@@ -8,6 +8,7 @@ import '../features/course/ui/course_picker_screen.dart';
 import '../features/home/ui/home_shell.dart';
 import '../features/profile/ui/name_screen.dart';
 import '../features/record/logic/record_providers.dart';
+import '../features/staff/logic/staff_providers.dart';
 import '../features/theme/logic/theme_providers.dart';
 import '../features/update/ui/update_prompt.dart';
 import 'layout.dart';
@@ -50,7 +51,9 @@ class RootGate extends ConsumerWidget {
     final hasName = ref.watch(myNameProvider.select((n) => n.isNotEmpty));
     if (!hasName) return const NameScreen();
     final hasCourse = ref.watch(selectedCourseIdProvider.select((id) => id != null));
-    return hasCourse ? const HomeShell() : const CoursePickerScreen();
+    // 양육국은 반을 듣지 않아도 관리 화면을 써요
+    final canEnter = hasCourse || ref.watch(isManagerProvider);
+    return canEnter ? const HomeShell() : const CoursePickerScreen();
   }
 }
 
@@ -78,7 +81,10 @@ class _WidthFrame extends StatelessWidget {
             return Center(
               child: SizedBox(
                 width: width,
-                child: MediaQuery(data: mq.copyWith(size: Size(width, mq.size.height)), child: child),
+                child: MediaQuery(
+                  data: mq.copyWith(size: Size(width, mq.size.height)),
+                  child: child,
+                ),
               ),
             );
           },

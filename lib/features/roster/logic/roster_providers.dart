@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,15 +10,15 @@ import '../../../core/local_storage.dart';
 import '../../../core/models/course.dart';
 import '../../course/logic/course_providers.dart';
 import '../../record/data/course_record.dart';
+import '../../record/data/fixes.dart';
 import '../../record/logic/record_providers.dart';
 import '../data/roster_repository.dart';
 
-/// Firebase가 준비됐는지 (위젯 테스트처럼 Firebase 없이 돌 때는 서버 일을 건너뛰어요)
-bool get _firebaseReady => Firebase.apps.isNotEmpty;
+bool get _firebaseReady => firebaseReady;
 
 final rosterRepositoryProvider = Provider<RosterRepository>((ref) => RosterRepository(ref.watch(firestoreProvider)));
 
-/// 관리자 권한으로 읽고 쓰는 저장소 (관리자 전용 Firebase 앱)
+/// 관리자·양육국 권한으로 읽고 쓰는 저장소
 final adminRosterRepositoryProvider = Provider<RosterRepository>(
   (ref) => RosterRepository(ref.watch(adminFirestoreProvider)),
 );
@@ -40,7 +39,8 @@ final memberUidProvider = FutureProvider<String?>((ref) async {
 final memberSyncProvider = Provider<void>((ref) {
   final cid = ref.watch(selectedCourseIdProvider);
   final name = ref.watch(myNameProvider);
-  final record = ref.watch(courseRecordProvider);
+  // 양육국이 고친 칸까지 넣어 올려요 (서버 원본의 고친 값을 옛 값으로 되돌리지 않게)
+  final record = ref.watch(shownRecordProvider);
   if (!_firebaseReady || cid == null || name.isEmpty) return;
   final device = collectDeviceKind ? DeviceKind.current : null;
   // 기기 종류도 넣어서, 새 버전으로 바꾼 폰은 한 번 다시 올려 기기 종류가 채워져요
@@ -68,6 +68,33 @@ final memberSyncProvider = Provider<void>((ref) {
   });
   ref.onDispose(timer.cancel);
 });
+
+final _serverFixesProvider = StreamProvider<Fixes?>((ref) async* {
+  final cid = ref.watch(selectedCourseIdProvider);
+  final store = ref.watch(localStoreProvider);
+  final repo = ref.watch(rosterRepositoryProvider);
+  final uid = await ref.watch(memberUidProvider.future);
+  if (cid == null || uid == null) return;
+  await for (final fixes in repo.watchMyFixes(cid, uid)) {
+    if (fixes != null) await store.saveFixes(cid, fixes);
+    yield fixes;
+  }
+});
+
+/// 지금 반 내 기록에서 양육국이 고친 칸. 이 칸은 본인이 바꿀 수 없어요.
+final myFixesProvider = Provider<Fixes>((ref) {
+  final cid = ref.watch(selectedCourseIdProvider);
+  if (cid == null) return Fixes.empty;
+  final server = firebaseReady ? ref.watch(_serverFixesProvider) : null;
+  // 반을 막 바꿔 새로 읽는 중이면 이전 반 값이 남아 있을 수 있어서 폰에 보관한 것을 써요
+  final fresh = server == null || server.isLoading ? null : server.valueOrNull;
+  return fresh ?? ref.watch(localStoreProvider).fixes(cid);
+});
+
+/// 화면에 보여 줄 내 기록: 내가 체크한 값 위에 양육국이 고친 칸을 겹친 것
+final shownRecordProvider = Provider<CourseRecord>(
+  (ref) => ref.watch(myFixesProvider).applyTo(ref.watch(courseRecordProvider)),
+);
 
 /// 반을 바꿀 때: 떠나는 반 기록이 비어 있으면(잘못 고른 반) 그 반 출석부에서 내 이름을 빼요. 실패해도 괜찮아요.
 Future<void> leaveCourseIfEmpty(Ref ref, String cid) async {

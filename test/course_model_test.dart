@@ -88,7 +88,7 @@ void main() {
     }
     expect(defaultItems.firstWhere((e) => e.id == 'verse').parts.single.type, PartType.ox);
     expect(PartType.mark.choices, [MarkValue.o, MarkValue.x, MarkValue.dot]);
-    expect(PartType.attend.choices.map((v) => v.buttonLabel), ['○', 'X', '지각']);
+    expect(PartType.attend.choices.map(PartType.attend.labelOf), ['출석', '지각', '결석']);
   });
 
   test('dotReason: 기본 true는 저장에서 빼고, 없으면 true로 읽음, 기본 항목은 모두 true', () {
@@ -101,14 +101,11 @@ void main() {
     expect(off.needsNote(MarkValue.dot), isFalse);
     expect(p.needsNote(MarkValue.dot), isTrue);
     expect(p.needsNote(MarkValue.o), isFalse);
-    expect(
-      [
-        for (final i in defaultItems)
-          for (final q in i.parts)
-            if (!q.dotReason) i.id,
-      ],
-      isEmpty,
-    );
+    expect([
+      for (final i in defaultItems)
+        for (final q in i.parts)
+          if (!q.dotReason) i.id,
+    ], isEmpty);
   });
 
   test('점수 칸: 강사 특별과제 기본값, 이름 저장·읽기, 요일 칸과 구별', () {

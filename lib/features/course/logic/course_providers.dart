@@ -8,7 +8,7 @@ import '../data/course_repository.dart';
 
 final courseRepositoryProvider = Provider<CourseRepository>((ref) => CourseRepository(ref.watch(firestoreProvider)));
 
-/// 관리자가 쓰기에 쓰는 저장소 (관리자 전용 Firebase 앱 = 관리자 로그인 권한으로 저장)
+/// 관리자·양육국이 쓰기에 쓰는 저장소
 final adminCourseRepositoryProvider = Provider<CourseRepository>(
   (ref) => CourseRepository(ref.watch(adminFirestoreProvider)),
 );
@@ -67,7 +67,8 @@ final pastBooksProvider = Provider.autoDispose<List<PastBook>>((ref) {
   final books = <PastBook>[
     for (final id in store.recordCourseIds())
       if (id != current)
-        if (store.snapshot(id) ?? server[id] case final course?) (course: course, record: store.record(id)),
+        if (store.snapshot(id) ?? server[id] case final course?)
+          (course: course, record: store.fixes(id).applyTo(store.record(id))),
   ];
   books.sort((a, b) {
     final s = b.course.semester.compareTo(a.course.semester);

@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/layout.dart';
 import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
 import '../../course/logic/course_providers.dart';
-import '../../record/data/course_record.dart';
 import '../../record/logic/record_providers.dart';
+import '../../roster/logic/roster_providers.dart';
 import '../../table/ui/check_table_tab.dart';
 import '../../week/logic/week_math.dart';
 import '../../week/logic/week_providers.dart';
@@ -23,7 +24,7 @@ class PastBooksScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('지난 출석부')),
       body: books.isEmpty
           ? const EmptyState(
-              icon: Icons.history_rounded,
+              icon: LucideIcons.history,
               title: '아직 지난 출석부가 없어요',
               message: '새 학기가 시작되거나 반을 바꾸면 전에 체크한 기록이 여기에 모여요.',
             )
@@ -40,7 +41,7 @@ class PastBooksScreen extends ConsumerWidget {
                           .push(MaterialPageRoute<void>(builder: (_) => PastBookScreen(book: books[i]))),
                   child: Row(
                     children: [
-                      const IconBubble(icon: Icons.menu_book_rounded, tone: Tone.accent, size: 40),
+                      const IconBubble(icon: LucideIcons.bookOpen, tone: Tone.accent, size: 40),
                       const SizedBox(width: 14),
                       Expanded(
                         child: Column(
@@ -51,7 +52,7 @@ class PastBooksScreen extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      Icon(Icons.chevron_right_rounded, color: context.palette.hint),
+                      Icon(LucideIcons.chevronRight, color: context.palette.hint),
                     ],
                   ),
                 );
@@ -85,7 +86,7 @@ class PastBookScreen extends ConsumerWidget {
       // 체크표 화면을 그대로 쓰되, 기록은 이 반 것으로, 고치기는 막고, 오늘 주 강조는 없앰
       body: ProviderScope(
         overrides: [
-          courseRecordProvider.overrideWith(() => _FixedRecordController(book.record)),
+          shownRecordProvider.overrideWithValue(book.record),
           recordReadOnlyProvider.overrideWithValue(true),
           currentWeekIndexProvider.overrideWithValue(currentWeekIndex(c.classDates, today)),
           todayWeekIndexProvider.overrideWithValue(null),
@@ -94,17 +95,4 @@ class PastBookScreen extends ConsumerWidget {
       ),
     );
   }
-}
-
-/// 정해진 기록만 돌려주고 바꾸지 않는 기록
-class _FixedRecordController extends CourseRecordController {
-  _FixedRecordController(this._record);
-
-  final CourseRecord _record;
-
-  @override
-  CourseRecord build() => _record;
-
-  @override
-  void setValue(int week, String itemId, String partId, Object? value, {String? note}) {}
 }

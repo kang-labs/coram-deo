@@ -5,6 +5,7 @@ import 'package:coram_deo/core/models/course.dart';
 import 'package:coram_deo/features/admin/ui/course_editor_screen.dart';
 import 'package:coram_deo/features/course/data/course_repository.dart';
 import 'package:coram_deo/features/course/logic/course_providers.dart';
+import 'package:coram_deo/features/staff/logic/class_book.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,7 +42,10 @@ Future<_FakeRepo> _open(
   final repo = _FakeRepo();
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [adminCourseRepositoryProvider.overrideWithValue(repo)],
+      overrides: [
+        adminCourseRepositoryProvider.overrideWithValue(repo),
+        templatesProvider.overrideWith((ref) => Stream.value(const {})),
+      ],
       child: MaterialApp(
         theme: AppTheme.of(AppThemeId.fallback),
         home: Builder(
@@ -110,9 +114,12 @@ void main() {
     final repo = await _open(tester, fakeCourse(), height: 30000);
     await tester.tap(find.text('체크 항목'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('항목 추가'));
+    await tester.tap(find.text('이 반에만 있는 항목 넣기'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextFormField, '항목 이름').last, '전도');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('전도'), findsOneWidget);
     await tester.tap(find.text('저장'));
     await tester.pumpAndSettle();
     final items = repo.saved.single.items;
@@ -124,6 +131,34 @@ void main() {
     final part = items.last.parts.single;
     expect((part.label, part.type), ('전도', PartType.mark));
     expect(part.id, startsWith('p_'));
+  });
+
+  testWidgets('반마다 다른 항목: 끄면 점수에서 빠지고, 켜면 제자리에 같은 id로, 행복모임은 둘 중 하나', (tester) async {
+    final repo = await _open(tester, fakeCourse(), height: 30000);
+    await tester.tap(find.text('체크 항목'));
+    await tester.pumpAndSettle();
+    Finder sw(String title) => find.widgetWithText(SwitchListTile, title);
+    bool on(String title) => tester.widget<SwitchListTile>(sw(title)).value;
+
+    await tester.tap(sw('새벽기도'));
+    await tester.pumpAndSettle();
+    expect(on('새벽기도'), isFalse);
+    expect(find.text('점수에서 빠져요'), findsWidgets);
+    await tester.tap(sw('새벽기도'));
+    await tester.pumpAndSettle();
+    expect(on('새벽기도'), isTrue);
+
+    // 하나를 켜면 다른 하나는 꺼지고, 둘 다 끌 수도 있어요
+    expect((on('행복모임'), on('행복모임 인도')), (false, true));
+    await tester.tap(sw('행복모임'));
+    await tester.pumpAndSettle();
+    expect((on('행복모임'), on('행복모임 인도')), (true, false));
+
+    await tester.tap(find.text('저장'));
+    await tester.pumpAndSettle();
+    final items = repo.saved.single.items;
+    expect([for (final i in items) i.id], [for (final i in fakeCourse().items) i.id]);
+    expect(items.firstWhere((i) => i.id == 'happy').label, '행복모임');
   });
 
   for (final dp in [360.0, 320.0]) {

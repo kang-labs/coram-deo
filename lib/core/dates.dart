@@ -40,3 +40,10 @@ DateTime addDays(DateTime d, int days) => DateTime.utc(d.year, d.month, d.day + 
 
 /// 두 날짜 사이 일수 (b − a)
 int daysBetween(DateTime a, DateTime b) => dateOnly(b).difference(dateOnly(a)).inDays;
+
+/// '12월 22일'
+String monthDay(DateTime d) => '${d.month}월 ${d.day}일';
+
+/// '12월 22일 오후 3:10'
+String dayTime(DateTime d) =>
+    '${monthDay(d)} ${d.hour < 12 ? '오전' : '오후'} ${d.hour % 12 == 0 ? 12 : d.hour % 12}:${pad2(d.minute)}';

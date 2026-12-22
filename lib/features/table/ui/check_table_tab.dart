@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
@@ -27,7 +28,7 @@ class CheckTableTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (course.weeks.isEmpty) {
-      return const EmptyState(icon: Icons.grid_on_rounded, title: '아직 일정표가 없어요', message: '일정이 생기면 주차별 체크표가 보여요.');
+      return const EmptyState(icon: LucideIcons.table2, title: '아직 일정표가 없어요', message: '일정이 생기면 주차별 체크표가 보여요.');
     }
     final view = ref.watch(tableViewProvider);
     return Column(
@@ -88,7 +89,7 @@ class _GridView extends StatelessWidget {
   }
 }
 
-/// 내 체크표 표: 줄 = 주차, 칸 값은 내 기록([courseRecordProvider])에서 칸마다 읽어요.
+/// 내 체크표 표: 줄 = 주차, 칸 값은 내 기록([shownRecordProvider])에서 칸마다 읽어요.
 class WeekRecordGrid extends ConsumerWidget {
   const WeekRecordGrid({
     super.key,
@@ -179,7 +180,7 @@ class _SaveImageButtonState extends ConsumerState<_SaveImageButton> {
   @override
   Widget build(BuildContext context) => TextButton.icon(
     onPressed: _saving ? null : _save,
-    icon: const Icon(Icons.image_outlined, size: 20),
+    icon: const Icon(LucideIcons.image, size: 20),
     label: const Text('이미지로 저장'),
   );
 }

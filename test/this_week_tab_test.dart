@@ -1,4 +1,5 @@
 import 'package:coram_deo/app/app.dart';
+import 'package:coram_deo/app/widgets.dart';
 import 'package:coram_deo/core/local_storage.dart';
 import 'package:coram_deo/features/course/logic/course_providers.dart';
 import 'package:coram_deo/features/home/logic/home_providers.dart';
@@ -7,6 +8,7 @@ import 'package:coram_deo/features/week/logic/week_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/fake_course.dart';
@@ -19,7 +21,7 @@ class _FixedToday extends TodayController {
 
 Future<(ProviderContainer, SharedPreferences)> _pumpApp(
   WidgetTester tester, {
-  Size size = const Size(1080, 6000),
+  Size size = const Size(1080, 12000),
   Map<String, Object> saved = const {},
 }) async {
   SharedPreferences.setMockInitialValues({LocalStore.courseIdKey: 'jedae2', LocalStore.nameKey: '홍길동', ...saved});
@@ -46,7 +48,7 @@ void main() {
     final (_, prefs) = await _pumpApp(tester);
 
     expect(find.text('제자대학2학기'), findsOneWidget);
-    expect(find.text('22기 2학기 · 홍길동'), findsOneWidget);
+    expect(find.text('22기 2학기, 홍길동'), findsOneWidget);
     expect(find.text('6주차'), findsOneWidget);
     // 400dp 폭에서는 요일까지 넣으면 한 줄에 안 들어가서 짧게 (두 줄로 꺾이지 않게)
     expect(find.text('10/11~10/17'), findsOneWidget);
@@ -69,23 +71,27 @@ void main() {
     await tester.pump();
     expect(find.text('1/7'), findsOneWidget);
 
-    // 출석 ○ 고르고 다시 누르면 비움
-    await tester.tap(find.bySemanticsLabel('○').first);
+    // 출석을 고르고 다시 누르면 비움
+    final attended = find.descendant(
+      of: find.ancestor(of: find.text('지각'), matching: find.byType(SelectPills<String>)),
+      matching: find.text('출석'),
+    );
+    await tester.tap(attended);
     await tester.pump();
     expect(prefs.getString('rec.jedae2'), '{"6":{"bible":{"main":1},"attend":{"att":"o"}}}');
-    await tester.tap(find.bySemanticsLabel('○').first);
+    await tester.tap(attended);
     await tester.pump();
     expect(prefs.getString('rec.jedae2'), '{"6":{"bible":{"main":1}}}');
 
-    // 출석 버튼 순서 ○ / X / 지각, 교재예습은 ○ / X / ·, 구절암송은 ○ / X
+    // 출석은 출석/지각/결석, 교재예습은 했어요/안 했어요/사유, 구절암송은 했어요/안 했어요
     expect(find.bySemanticsLabel('지각'), findsOneWidget);
-    expect(find.bySemanticsLabel('·'), findsNWidgets(13)); // mark 칸 13개 (후기·금요기도회 등)
+    expect(find.bySemanticsLabel('사유 있음'), findsNWidgets(13)); // mark 칸 13개 (후기·금요기도회 등)
   });
 
   testWidgets('· 고르면 사유를 꼭 적고(취소하면 그대로), 줄 아래 보이며, 다른 값으로 바꾸면 지워짐', (tester) async {
     final (_, prefs) = await _pumpApp(tester);
     // 교재예습(두 번째 카드)의 · — 첫 ·는 훈련의 후기
-    final dot = find.bySemanticsLabel('·').at(1);
+    final dot = find.bySemanticsLabel('사유 있음').at(1);
 
     await tester.tap(dot);
     await tester.pumpAndSettle();
@@ -103,7 +109,7 @@ void main() {
     expect(find.text('사유: 휴일'), findsOneWidget);
     expect(prefs.getString('rec.jedae2'), '{"6":{"prep":{"main":{"v":"dot","note":"휴일"}}}}');
 
-    await tester.tap(find.bySemanticsLabel('○').at(2));
+    await tester.tap(find.bySemanticsLabel('했어요').at(1));
     await tester.pump();
     expect(find.textContaining('사유:'), findsNothing);
     expect(prefs.getString('rec.jedae2'), '{"6":{"prep":{"main":"o"}}}');
@@ -139,9 +145,9 @@ void main() {
     expect(find.text('6주차'), findsOneWidget);
 
     // 체크표 탭: 처음엔 주별 보기, 오늘 주(6주차)부터
-    await tester.tap(find.text('체크표'));
+    await tester.tap(find.text('내 기록'));
     await tester.pumpAndSettle();
-    expect(container.read(homeTabProvider), HomeTab.table);
+    expect(container.read(homeTabProvider), HomeTab.record);
     expect(find.text('6주차'), findsOneWidget);
     await tester.tap(find.byTooltip('지난 주'));
     await tester.pumpAndSettle();
@@ -152,7 +158,7 @@ void main() {
     expect(find.text('5주차'), findsOneWidget);
 
     // 표 보기: 주차 줄을 누르면 그 주로
-    await tester.tap(find.text('체크표'));
+    await tester.tap(find.text('내 기록'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('표'));
     await tester.pumpAndSettle();
@@ -168,11 +174,11 @@ void main() {
         '{"6":{"attend":{"att":"late"},"prep":{"main":{"v":"dot","note":"휴일"}},'
         '"bible":{"main":31},"dawn":{"main":7}}}';
     final (container, prefs) = await _pumpApp(tester, saved: {LocalStore.recordKey('jedae2'): rec});
-    container.read(homeTabProvider.notifier).state = HomeTab.table;
+    container.read(homeTabProvider.notifier).state = HomeTab.record;
     await tester.pumpAndSettle();
     expect(find.text('5'), findsOneWidget); // 성경 5일
     expect(find.text('3'), findsOneWidget); // 새벽기도 3일 (점수는 안 매겨요)
-    expect(find.text('지'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.clock3), findsOneWidget); // 지각
     expect(find.text('휴일'), findsOneWidget);
     expect(find.text('–'), findsWidgets);
 
@@ -180,14 +186,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(prefs.getString('tableView'), 'grid');
     // 표에서 사유 있는 칸을 누르면 사유
-    await tester.tap(find.bySemanticsLabel('·').first);
+    await tester.tap(find.bySemanticsLabel('사유 있음').first);
     await tester.pumpAndSettle();
     expect(find.text('6주 사유'), findsOneWidget);
   });
 
-  // 좁은 화면(Flip 커버 361dp 정도, 아주 좁은 320dp)에서 네 탭 모두 넘침 없이 그려지는지
+  // 좁은 화면(Flip 커버 361dp 정도, 아주 좁은 320dp)에서 모든 탭과 설정이 넘침 없이 그려지는지
   for (final width in [361.0, 320.0]) {
-    testWidgets('좁은 화면 ${width.toInt()}dp: 네 탭 넘침 없음', (tester) async {
+    testWidgets('좁은 화면 ${width.toInt()}dp: 탭마다 넘침 없음', (tester) async {
       // 값이 가득 찬 주(금요기도회 세 칸 + 사유)도 넘치지 않는지
       final rec =
           '{"6":{"attend":{"att":"late","review":"o"},"friday":{"att":"o","review":"x",'
@@ -202,7 +208,19 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull, reason: '$tab');
       }
-      container.read(homeTabProvider.notifier).state = HomeTab.table;
+      container.read(homeTabProvider.notifier).state = HomeTab.record;
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('일정표'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '일정표');
+      expect(find.text('우리 반'), findsNothing); // 반장·총무만
+      await tester.tap(find.byTooltip('설정'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: '설정');
+      expect(find.text('피드백 보내기'), findsOneWidget);
+      tester.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('체크표'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('표'));
       await tester.pumpAndSettle();

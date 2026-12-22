@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -7,6 +8,7 @@ import 'package:flutter/foundation.dart';
 import '../../../core/device_kind.dart';
 import '../../../core/models/course.dart';
 import '../../record/data/course_record.dart';
+import '../../record/data/fixes.dart';
 
 /// 반 사람 한 명의 출석부 (서버 `courses/{반}/members/{익명 uid}`)
 @immutable
@@ -18,11 +20,23 @@ class Member {
     this.updatedAt,
     this.device,
     this.older = const [],
+    this.fixes = Fixes.empty,
   });
 
   final String uid;
   final String name;
+
+  /// 서버 원본. 화면·점수·엑셀은 [shown]을 봐요(옛 버전 앱이 다시 올렸을 때도 고친 값이 보이게).
   final CourseRecord record;
+
+  /// 양육국이 고친 칸
+  final Fixes fixes;
+
+  /// 고친 칸을 겹친 기록. 한 번만 계산해 둬요.
+  CourseRecord get shown => fixes.isEmpty ? record : _shownCache[this] ??= fixes.applyTo(record);
+
+  static final _shownCache = Expando<CourseRecord>('shown');
+
   final DateTime? updatedAt;
 
   /// 올린 기기 종류 (시험 운영 기간에만 올려요, [collectDeviceKind]). 예전 앱이 올렸으면 null.
@@ -32,10 +46,10 @@ class Member {
   final List<Member> older;
 
   Member withOlder(List<Member> older) =>
-      Member(uid: uid, name: name, record: record, updatedAt: updatedAt, device: device, older: older);
+      Member(uid: uid, name: name, record: record, updatedAt: updatedAt, device: device, older: older, fixes: fixes);
 
   /// 서버 문서 하나. 모양이 다르면 null(건너뜀).
-  static Member? fromDoc(String uid, Map<String, dynamic> m) {
+  static Member? fromDoc(String uid, Map<String, dynamic> m, [Fixes fixes = Fixes.empty]) {
     final name = m['name'];
     if (name is! String || name.trim().isEmpty) return null;
     final u = m['updatedAt'];
@@ -45,6 +59,7 @@ class Member {
       record: m['record'] is Map ? CourseRecord.fromJson(jsonEncode(m['record'])) : CourseRecord.empty,
       updatedAt: u is Timestamp ? u.toDate() : null,
       device: DeviceKind.fromCode(m['device']),
+      fixes: fixes,
     );
   }
 }
@@ -176,12 +191,131 @@ class RosterRepository {
   Future<bool> mineExists(String cid, String uid) async =>
       (await _course(cid).collection('members').doc(uid).get(const GetOptions(source: Source.server))).exists;
 
-  /// 반 사람 전부 (반장·총무·관리자만 읽을 수 있어요)
-  Stream<List<Member>> watchMembers(String cid) =>
-      _course(cid)
-          .collection('members')
+  CollectionReference<Map<String, dynamic>> _fixes(String cid) => _course(cid).collection('fixes');
+
+  static Map<String, Fixes> _fixesOf(QuerySnapshot<Map<String, dynamic>> s) => {
+    for (final d in s.docs) d.id: Fixes.fromMap(d.data()['cells']),
+  };
+
+  static List<Member> _membersOf(QuerySnapshot<Map<String, dynamic>> s, Map<String, Fixes> fixes) =>
+      latestByName([for (final d in s.docs) ?Member.fromDoc(d.id, d.data(), fixes[d.id] ?? Fixes.empty)]);
+
+  /// 반 사람 전부 + 양육국이 고친 칸 (반장·총무·양육국·관리자만 읽을 수 있어요).
+  /// 고친 칸을 못 읽어도(서버 규칙을 아직 안 올렸을 때) 출석부는 보여요.
+  Stream<List<Member>> watchMembers(String cid) {
+    QuerySnapshot<Map<String, dynamic>>? members;
+    Map<String, Fixes>? fixes;
+    final subs = <StreamSubscription<void>>[];
+    late final StreamController<List<Member>> out;
+    void emit() {
+      if (members != null && fixes != null) out.add(_membersOf(members!, fixes!));
+    }
+
+    out = StreamController(
+      onListen: () {
+        subs
+          ..add(
+            _course(cid).collection('members').snapshots().listen((s) {
+              members = s;
+              emit();
+            }, onError: out.addError),
+          )
+          ..add(
+            _fixes(cid).snapshots().listen(
+              (s) {
+                fixes = _fixesOf(s);
+                emit();
+              },
+              onError: (Object e) {
+                debugPrint('고친 칸을 못 읽었어요: $e');
+                fixes ??= const {};
+                emit();
+              },
+            ),
+          );
+      },
+      onCancel: () => Future.wait([for (final s in subs) s.cancel()]),
+    );
+    return out.stream;
+  }
+
+  /// 내 기록에서 양육국이 고친 칸. 서버에서 확인하지 못한 '없음'은 null(폰에 보관한 것을 그대로 써요).
+  Stream<Fixes?> watchMyFixes(String cid, String uid) =>
+      _fixes(cid)
+          .doc(uid)
           .snapshots()
-          .map((s) => latestByName([for (final d in s.docs) ?Member.fromDoc(d.id, d.data())]));
+          .map((d) => !d.exists && d.metadata.isFromCache ? null : Fixes.fromMap(d.data()?['cells']));
+
+  /// 양육국: 한 칸 고치기. 원본을 바꾸고 누가 언제 무엇을 고쳤는지 남겨요. [value]가 비면 비움으로 고쳐요.
+  Future<void> setFix(String cid, Member m, CellRef cell, Object? value, String by) {
+    final prev = m.fixes.at(cell.$1, cell.$2, cell.$3);
+    final FixCell fix = (
+      value: value ?? '',
+      by: by,
+      at: DateTime.now().millisecondsSinceEpoch,
+      // 두 번 고쳐도 맨 처음 본인이 적은 값으로 되돌릴 수 있게
+      old: prev == null ? m.record.raw(cell.$1, cell.$2, cell.$3) : prev.old,
+    );
+    return (_db.batch()
+          ..set(_fixes(cid).doc(m.uid), {
+            'cells': Fixes({cell: fix}).toMap(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true))
+          ..update(_course(cid).collection('members').doc(m.uid), {
+            _recordCell(cell): value == null || value == 0 || value == '' ? FieldValue.delete() : value,
+          }))
+        .commit();
+  }
+
+  /// 양육국: 고친 칸 되돌리기 (원본을 고치기 전 값으로, 본인이 다시 바꿀 수 있어요)
+  Future<void> clearFix(String cid, Member m, CellRef cell) =>
+      (_db.batch()
+            ..update(_fixes(cid).doc(m.uid), {
+              'cells.${cell.$1}.${cell.$2}.${cell.$3}': FieldValue.delete(),
+              'updatedAt': FieldValue.serverTimestamp(),
+            })
+            ..update(_course(cid).collection('members').doc(m.uid), {
+              _recordCell(cell): m.fixes.at(cell.$1, cell.$2, cell.$3)?.old ?? FieldValue.delete(),
+            }))
+          .commit();
+
+  /// 서버 필드 길 (id에는 점이 없어요: course_defaults의 newItemId)
+  static String _recordCell(CellRef cell) => 'record.${cell.$1}.${cell.$2}.${cell.$3}';
+
+  /// 출석부에서 빠지는 문서([uids])의 고친 칸·바꾼 총점을 [batch]에서 지우고, [to]가 있으면 그쪽으로 합쳐 옮겨요.
+  /// 이미 [to]에 있는 값이 먼저예요. [course]가 있으면 그 반에 있는 칸만 옮겨요(반 옮기기).
+  Future<void> _passFixes(
+    WriteBatch batch,
+    String cid,
+    Iterable<String> uids, {
+    ({String cid, String uid})? to,
+    Course? course,
+  }) async {
+    CollectionReference<Map<String, dynamic>> scores(String c) => _course(c).collection('scores');
+    if (to != null) {
+      const server = GetOptions(source: Source.server);
+      final sources = [(cid: to.cid, uid: to.uid), for (final u in uids) (cid: cid, uid: u)];
+      final (fixDocs, scoreDocs) = await (
+        Future.wait([for (final s in sources) _fixes(s.cid).doc(s.uid).get(server)]),
+        Future.wait([for (final s in sources) scores(s.cid).doc(s.uid).get(server)]),
+      ).wait;
+      var fixes = Fixes.empty;
+      for (final d in fixDocs) {
+        fixes = fixes.fillFrom(Fixes.fromMap(d.data()?['cells']));
+      }
+      if (course != null) fixes = fixes.onlyFor(course);
+      if (!fixes.isEmpty) {
+        batch.set(_fixes(to.cid).doc(to.uid), {'cells': fixes.toMap(), 'updatedAt': FieldValue.serverTimestamp()});
+      }
+      final score = scoreDocs.where((d) => d.exists).firstOrNull;
+      if (score != null) batch.set(scores(to.cid).doc(to.uid), score.data()!);
+    }
+    for (final u in uids) {
+      batch
+        ..delete(_fixes(cid).doc(u))
+        ..delete(scores(cid).doc(u));
+    }
+  }
 
   /// 관리자 화면: 반 기록을 미리 한 번 받아 폰 캐시에 넣어 둬요. 출석부를 열 때 캐시가 먼저 바로 보여요.
   Future<void> prefetchMembers(String cid) async {
@@ -215,14 +349,21 @@ class RosterRepository {
     }
     if (gone.isEmpty) return 0;
     await _passLeaders(batch, cid, gone);
+    await _passFixes(batch, cid, gone);
     await batch.commit();
     return gone.length;
   }
 
   /// 관리자: 반 사람 전부를 한 번 읽어요(사용자 관리). 같은 이름은 [Member.older]에.
   Future<List<Member>> fetchMembers(String cid) async {
-    final s = await _course(cid).collection('members').get();
-    return latestByName([for (final d in s.docs) ?Member.fromDoc(d.id, d.data())]);
+    final (members, fixes) = await (
+      _course(cid).collection('members').get(),
+      _fixes(cid).get().then(_fixesOf).catchError((Object e) {
+        debugPrint('고친 칸을 못 읽었어요: $e');
+        return const <String, Fixes>{};
+      }),
+    ).wait;
+    return _membersOf(members, fixes);
   }
 
   /// 관리자: [from] 문서들의 기록을 같은 반 [to]의 폰에 가져와 줘요. 그 폰이 다음에 앱을 열면 빈 칸만 채워요.
@@ -247,6 +388,7 @@ class RosterRepository {
     }
     // 앱을 다시 깐 반장·총무면 역할을 새 폰([to])으로 넘겨요
     await _passLeaders(batch, cid, {for (final o in from) o.uid}, to: to);
+    await _passFixes(batch, cid, [for (final o in from) o.uid], to: (cid: cid, uid: to.uid));
     await batch.commit();
   }
 
@@ -308,9 +450,11 @@ class RosterRepository {
         ..delete(_course(from.id).collection('members').doc(d.uid))
         ..delete(_course(from.id).collection('leaders').doc(d.uid));
     }
-    await _passLeaders(batch, from.id, {
+    final gone = {
       for (final d in [m, ...m.older]) d.uid,
-    });
+    };
+    await _passLeaders(batch, from.id, gone);
+    await _passFixes(batch, from.id, gone, to: (cid: to.id, uid: m.uid), course: to);
     await batch.commit();
   }
 
@@ -324,7 +468,10 @@ class RosterRepository {
       final restores = await _course(cid).collection('restores').where('at', isLessThan: at).get();
       final moves = await _course(cid).collection('moves').where('at', isLessThan: at).get();
       final refs = [
-        for (final d in members.docs) ...[d.reference, _course(cid).collection('leaders').doc(d.id)],
+        for (final d in members.docs) ...[
+          d.reference,
+          for (final sub in const ['leaders', 'fixes', 'scores']) _course(cid).collection(sub).doc(d.id),
+        ],
         for (final d in restores.docs) d.reference,
         for (final d in moves.docs) d.reference,
       ];

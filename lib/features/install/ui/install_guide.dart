@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/layout.dart';
 import '../../../app/sheets.dart';
@@ -25,7 +26,7 @@ class InstallBanner extends ConsumerWidget {
           padding: const EdgeInsets.fromLTRB(AppLayout.sidePadding, 10, 4, 10),
           child: Row(
             children: [
-              Icon(Icons.add_to_home_screen_rounded, color: p.warm),
+              Icon(LucideIcons.squarePlus, color: p.warm),
               const SizedBox(width: 12),
               const Expanded(
                 child: Text(
@@ -37,7 +38,7 @@ class InstallBanner extends ConsumerWidget {
               IconButton(
                 tooltip: '닫기',
                 onPressed: () => ref.read(_bannerClosedProvider.notifier).state = true,
-                icon: Icon(Icons.close_rounded, color: p.inkSoft),
+                icon: Icon(LucideIcons.x, color: p.inkSoft),
               ),
             ],
           ),
@@ -70,11 +71,7 @@ void showInstallGuideSheet(BuildContext context) {
       shrinkWrap: true,
       padding: const EdgeInsets.fromLTRB(AppLayout.sidePadding, 0, AppLayout.sidePadding, 16),
       children: [
-        CardHeader(
-          icon: Icons.add_to_home_screen_rounded,
-          title: apple ? '아이폰 홈 화면에 추가하기' : '홈 화면에 추가하기',
-          tone: Tone.warm,
-        ),
+        CardHeader(icon: LucideIcons.squarePlus, title: apple ? '아이폰 홈 화면에 추가하기' : '홈 화면에 추가하기', tone: Tone.warm),
         const SizedBox(height: 16),
         for (final (i, s) in steps.indexed)
           Padding(

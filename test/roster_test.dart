@@ -143,7 +143,7 @@ void main() {
     expect(find.text('제자대학2학기'), findsWidgets);
   });
 
-  testWidgets('출석부: 고른 주의 사람들 가나다순, 주차 넘기기, 저장 버튼은 관리자만', (tester) async {
+  testWidgets('출석부: 고른 주의 사람들 가나다순, 주차 넘기기, 저장 버튼은 양육국만', (tester) async {
     tester.view.physicalSize = const Size(1080, 4000);
     tester.view.devicePixelRatio = 2.7;
     addTearDown(tester.view.reset);
@@ -158,7 +158,7 @@ void main() {
           child: MaterialApp(
             theme: AppTheme.of(AppThemeId.fallback),
             home: Scaffold(
-              body: RosterView(course: fakeCourse(), members: AsyncData(members), canSave: canSave),
+              body: RosterView(course: fakeCourse(), members: AsyncData(members), manage: canSave),
             ),
           ),
         ),
@@ -168,19 +168,19 @@ void main() {
 
     await pump(false);
     expect(find.text('6주차'), findsOneWidget);
-    final kang = tester.getTopLeft(find.text('강감찬')).dy;
-    final lee = tester.getTopLeft(find.text('이순신')).dy;
+    final kang = tester.getTopLeft(find.text('강감찬').first).dy;
+    final lee = tester.getTopLeft(find.text('이순신').first).dy;
     expect(kang, lessThan(lee));
-    expect(find.textContaining('이미지로 저장'), findsNothing);
+    expect(find.textContaining('그림으로 저장'), findsNothing);
     await tester.tap(find.byTooltip('다음 주'));
     await tester.pumpAndSettle();
     expect(find.text('7주차'), findsOneWidget);
 
     await pump(true);
-    expect(find.textContaining('출석부 이미지로 저장'), findsOneWidget);
+    expect(find.textContaining('출석부 그림으로 저장'), findsOneWidget);
   });
 
-  testWidgets('출석부는 보기만: 번호 안 보이고 이름 눌러도 창 없음', (tester) async {
+  testWidgets('출석부: 번호 안 보이고 이름 눌러도 창 없음', (tester) async {
     tester.view.physicalSize = const Size(1080, 4000);
     tester.view.devicePixelRatio = 2.7;
     addTearDown(tester.view.reset);
@@ -194,16 +194,16 @@ void main() {
         child: MaterialApp(
           theme: AppTheme.of(AppThemeId.fallback),
           home: Scaffold(
-            body: RosterView(course: fakeCourse(), members: AsyncData(members), canSave: true),
+            body: RosterView(course: fakeCourse(), members: AsyncData(members), manage: true),
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('이순신'));
+    await tester.tap(find.text('이순신').first);
     await tester.pumpAndSettle();
     expect(find.textContaining('지울까요'), findsNothing);
-    expect(find.textContaining('보기만 할 수 있어요'), findsOneWidget);
+    expect(find.textContaining('총점이나 체크 칸을 누르면'), findsOneWidget);
     expect(find.textContaining('newUid'), findsNothing);
     expect(find.textContaining('예전'), findsNothing);
   });
@@ -264,7 +264,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('제자대학2학기'), findsOneWidget);
     expect(find.textContaining('2명'), findsOneWidget);
-    expect(find.textContaining('아이폰 · '), findsOneWidget);
+    expect(find.textContaining('아이폰, '), findsOneWidget);
     expect(DeviceKind.fromCode('android'), DeviceKind.android);
     expect(DeviceKind.fromCode('x'), isNull);
     await tester.enterText(find.byType(TextField), '철수');
@@ -277,8 +277,8 @@ void main() {
     await tester.tap(find.text('반별'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('제자대학2학기 · 1명'), findsOneWidget);
-    expect(find.text('아주아주긴이름의제자대학훈련과정2학기반 · 1명'), findsOneWidget);
+    expect(find.text('제자대학2학기 1명'), findsOneWidget);
+    expect(find.text('아주아주긴이름의제자대학훈련과정2학기반 1명'), findsOneWidget);
     expect(find.text('제자대학2학기'), findsNothing);
     expect(prefs.getString('usersView'), 'byCourse');
   });

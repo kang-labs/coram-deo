@@ -1,70 +1,49 @@
+import 'dart:async';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/widgets.dart';
+import '../../../core/firebase_providers.dart';
 import '../../../core/models/course.dart';
+import '../../admin/logic/admin_providers.dart';
 import '../../course/logic/course_providers.dart';
 import '../../course/ui/course_picker_screen.dart';
+import '../../feedback/ui/feedback_screens.dart';
 import '../../install/ui/install_guide.dart';
+import '../../notice/data/notice_repository.dart';
+import '../../notice/data/push_service.dart';
+import '../../notice/logic/notice_providers.dart';
+import '../../notice/ui/notice_screens.dart';
 import '../../record/logic/record_providers.dart';
 import '../../roster/logic/roster_providers.dart';
-import '../../roster/ui/roster_tab.dart';
-import '../../schedule/ui/schedule_tab.dart';
-import '../../settings/ui/settings_tab.dart';
-import '../../table/ui/check_table_tab.dart';
+import '../../settings/ui/settings_screen.dart';
+import '../../staff/logic/staff_providers.dart';
+import '../../staff/ui/staff_tab.dart';
 import '../../week/logic/week_providers.dart';
 import '../../week/ui/this_week_tab.dart';
 import '../logic/home_providers.dart';
+import 'record_tab.dart';
 
 /// 하단 탭 하나 (이름, 아이콘, 화면). 반이 없으면 [needsCourse] 탭은 안내를 보여요.
-typedef _TabSpec = ({
-  String label,
-  IconData icon,
-  IconData selectedIcon,
-  bool needsCourse,
-  Widget Function(Course?) build,
-});
+typedef _TabSpec = ({String label, IconData icon, bool needsCourse, Widget Function(Course?) build});
 
 final _tabs = <HomeTab, _TabSpec>{
   HomeTab.week: (
     label: '이번 주',
-    icon: Icons.check_box_outlined,
-    selectedIcon: Icons.check_box_rounded,
+    icon: LucideIcons.squareCheck,
     needsCourse: true,
     build: (c) => ThisWeekTab(course: c!),
   ),
-  HomeTab.table: (
-    label: '체크표',
-    icon: Icons.grid_on_outlined,
-    selectedIcon: Icons.grid_on_rounded,
-    needsCourse: true,
-    build: (c) => CheckTableTab(course: c!),
-  ),
-  HomeTab.roster: (
-    label: '출석부',
-    icon: Icons.groups_outlined,
-    selectedIcon: Icons.groups_rounded,
-    needsCourse: true,
-    build: (c) => RosterTab(course: c!),
-  ),
-  HomeTab.schedule: (
-    label: '일정표',
-    icon: Icons.event_note_outlined,
-    selectedIcon: Icons.event_note_rounded,
-    needsCourse: true,
-    build: (c) => ScheduleTab(course: c!),
-  ),
-  HomeTab.settings: (
-    label: '설정',
-    icon: Icons.settings_outlined,
-    selectedIcon: Icons.settings_rounded,
-    needsCourse: false,
-    build: (c) => SettingsTab(course: c),
-  ),
+  HomeTab.record: (label: '내 기록', icon: LucideIcons.table2, needsCourse: true, build: (c) => RecordTab(course: c!)),
+  HomeTab.notice: (label: '공지', icon: LucideIcons.bell, needsCourse: false, build: (c) => const NoticesTab()),
+  HomeTab.staff: (label: '양육국', icon: LucideIcons.users, needsCourse: false, build: (c) => const StaffTab()),
 };
 
-/// 하단 탭 4개 (이번 주 / 체크표 / 일정표 / 설정)
+/// 하단 탭 (이번 주 / 내 기록 / 공지, 양육국은 양육국 탭이 하나 더). 설정은 오른쪽 위 톱니.
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({super.key});
 
@@ -73,6 +52,9 @@ class HomeShell extends ConsumerStatefulWidget {
 }
 
 class _HomeShellState extends ConsumerState<HomeShell> {
+  /// 사용자가 하단 탭을 한 번이라도 눌렀는지
+  bool _picked = false;
+
   // 자정을 넘겨 앱을 다시 열면 오늘·이번 주를 새로 계산해요.
   late final AppLifecycleListener _lifecycle;
 
@@ -86,6 +68,46 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       },
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _checkServer());
+    if (firebaseReady && PushService.available) {
+      _subs.addAll([
+        // 알림을 눌러 앱을 열었을 때
+        FirebaseMessaging.onMessageOpenedApp.listen(_openPush),
+        // 앱을 보고 있을 때는 폰이 알림을 안 띄워서 바로 보여 줘요
+        FirebaseMessaging.onMessage.listen(_openPush),
+      ]);
+      // 앱이 꺼져 있다가 알림으로 열렸을 때
+      FirebaseMessaging.instance.getInitialMessage().then((m) {
+        if (m != null) _openPush(m);
+      });
+    }
+  }
+
+  final _subs = <StreamSubscription<RemoteMessage>>[];
+
+  /// 폰 알림 열기: 공지는 가운데 팝업, 등록 알림은 그 주 '이번 주' 화면, 피드백은 받은 피드백
+  Future<void> _openPush(RemoteMessage m) async {
+    if (!mounted) return;
+    final tab = ref.read(homeTabProvider.notifier);
+    switch (m.data) {
+      case {'type': 'notice', 'id': final String id}:
+        try {
+          final notice = await NoticeRepository(ref.read(firestoreProvider)).fetch(id);
+          if (notice == null || !mounted) return;
+          final courses = await ref.read(allCoursesProvider.future).catchError((_) => const <Course>[]);
+          if (mounted) await showNoticeDialog(context, notice, courses);
+        } catch (e) {
+          debugPrint('알림 공지 열기 실패: $e');
+          if (mounted) tab.state = HomeTab.notice;
+        }
+      case {'type': 'remind', 'course': final String course, 'week': final String week}:
+        if (course != ref.read(selectedCourseIdProvider)) return;
+        Navigator.of(context).popUntil((r) => r.isFirst);
+        ref.read(pickedWeekProvider.notifier).state = (int.tryParse(week) ?? 1) - 1;
+        tab.state = HomeTab.week;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$week주차 출석을 등록해 주세요')));
+      case {'type': 'feedback'} when ref.read(isAdminProvider):
+        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const FeedbackListScreen()));
+    }
   }
 
   /// 마지막으로 서버에 관리자 조치(반 옮기기·지우기·예전 기록 돌려주기)를 물어본 때.
@@ -138,6 +160,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   @override
   void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
     _lifecycle.dispose();
     super.dispose();
   }
@@ -154,7 +179,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 : courseAsync.isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : EmptyState(
-                    icon: Icons.school_rounded,
+                    icon: LucideIcons.graduationCap,
                     title: courseAsync.hasError ? '반 정보를 못 불러왔어요' : '반을 찾을 수 없어요',
                     message: courseAsync.hasError ? '인터넷 연결을 확인해 주세요.' : '반이 없어졌거나 바뀌었어요. 반을 다시 골라 주세요.',
                     action: FilledButton(
@@ -171,15 +196,19 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget build(BuildContext context) {
     // 내 기록을 서버에 올려요(체크가 바뀌면 3초 뒤 한 번). 반장·총무·관리자가 봐요.
     ref.watch(memberSyncProvider);
-    // 반을 바꾸는 중에는 이전 반 값이 남아 있으니 확인이 끝난 뒤에만 출석부 탭을 보여요
-    final leaderState = ref.watch(isLeaderProvider);
-    final leader = !leaderState.isLoading && (leaderState.valueOrNull ?? false);
+    final manager = ref.watch(isManagerProvider);
+    ref.watch(pushSyncProvider);
+    final badges = {HomeTab.notice: ref.watch(unreadNoticesProvider), HomeTab.staff: ref.watch(staffTodoProvider)};
     final shown = [
       for (final t in HomeTab.values)
-        if (t != HomeTab.roster || leader) t,
+        if (t != HomeTab.staff || manager) t,
     ];
     final picked = ref.watch(homeTabProvider);
-    final tab = shown.contains(picked) ? picked : HomeTab.week;
+    final hasCourse = ref.watch(selectedCourseIdProvider.select((id) => id != null));
+    // 반을 안 듣는 양육국 사람은 양육국 탭부터
+    final tab = !shown.contains(picked) || (!hasCourse && manager && !_picked)
+        ? (manager && !hasCourse ? HomeTab.staff : HomeTab.week)
+        : picked;
     final courseAsync = ref.watch(currentCourseProvider);
     final course = courseAsync.valueOrNull;
     final size = MediaQuery.sizeOf(context);
@@ -188,7 +217,16 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       // 가로 화면은 제목줄을 낮춰 표가 더 많이 보이게 (이름 줄은 빼요)
       appBar: AppBar(
         toolbarHeight: wide ? 44 : 64,
-        title: _CourseTitle(course: course, compact: wide),
+        title: _HomeTitle(tab: tab, course: course, compact: wide),
+        actions: [
+          IconButton(
+            tooltip: '설정',
+            onPressed: () =>
+                Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SettingsScreen())),
+            icon: const Icon(LucideIcons.settings),
+          ),
+          const SizedBox(width: 4),
+        ],
       ),
       body: Column(
         children: [
@@ -198,13 +236,20 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: shown.indexOf(tab),
-        onDestinationSelected: (i) => ref.read(homeTabProvider.notifier).state = shown[i],
+        onDestinationSelected: (i) {
+          setState(() => _picked = true);
+          ref.read(homeTabProvider.notifier).state = shown[i];
+        },
         destinations: [
           for (final t in shown)
             NavigationDestination(
-              icon: Icon(_tabs[t]!.icon),
-              selectedIcon: Icon(_tabs[t]!.selectedIcon),
+              icon: Badge(
+                isLabelVisible: (badges[t] ?? 0) > 0,
+                label: Text('${badges[t]}'),
+                child: Icon(_tabs[t]!.icon),
+              ),
               label: _tabs[t]!.label,
+              tooltip: (badges[t] ?? 0) > 0 ? '${_tabs[t]!.label}, 새 소식 ${badges[t]}개' : null,
             ),
         ],
       ),
@@ -212,26 +257,31 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 }
 
-/// 앱바 제목: 반 이름 + 기수·학기 · 내 이름
-class _CourseTitle extends ConsumerWidget {
-  const _CourseTitle({required this.course, this.compact = false});
+/// 앱바 제목: 반 이름 + 기수와 과정, 내 이름. 공지·양육국 탭은 탭 이름.
+class _HomeTitle extends ConsumerWidget {
+  const _HomeTitle({required this.tab, required this.course, this.compact = false});
 
+  final HomeTab tab;
   final Course? course;
 
-  /// 가로 화면: 한 줄만 (반 이름)
+  /// 가로 화면: 한 줄만
   final bool compact;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final name = ref.watch(myNameProvider);
     final group = course?.groupTitle ?? '';
-    final sub = compact ? '' : [if (group.isNotEmpty) group, if (name.isNotEmpty) name].join(' · ');
+    final (title, sub) = switch (tab) {
+      HomeTab.staff => ('양육국', ref.watch(managerNameProvider)),
+      HomeTab.notice => ('공지', ''),
+      _ => (course?.name ?? '하나님앞에서', [if (group.isNotEmpty) group, if (name.isNotEmpty) name].join(', ')),
+    };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(course?.name ?? '하나님앞에서', maxLines: 1, overflow: TextOverflow.ellipsis),
-        if (sub.isNotEmpty)
+        Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        if (sub.isNotEmpty && !compact)
           Text(
             sub,
             maxLines: 1,

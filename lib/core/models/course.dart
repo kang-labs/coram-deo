@@ -36,13 +36,13 @@ List<Map<String, dynamic>> _maps(Object? v) => [
 /// 체크 칸 하나의 입력 종류. 저장 키는 [name]이라 이름을 바꾸지 마세요.
 enum PartType {
   /// ○ / X / · (교재예습, 후기, 참석 등)
-  mark('○ / X / ·', [MarkValue.o, MarkValue.x, MarkValue.dot]),
+  mark('했어요 / 안 했어요 / 사유', [MarkValue.o, MarkValue.x, MarkValue.dot]),
 
   /// ○ / X (구절암송)
-  ox('○ / X', [MarkValue.o, MarkValue.x]),
+  ox('했어요 / 안 했어요', [MarkValue.o, MarkValue.x]),
 
-  /// ○ / X / 지각 (출석)
-  attend('○ / X / 지각', [MarkValue.o, MarkValue.x, MarkValue.late]),
+  /// 출석 / 지각 / 결석
+  attend('출석 / 지각 / 결석', [MarkValue.o, MarkValue.late, MarkValue.x]),
 
   /// 7일 체크 → 한 날 수 (성경·큐티·기도·새벽기도)
   days('요일 (날 수)', []),
@@ -64,6 +64,14 @@ enum PartType {
   /// 점수 숫자를 적는 종류
   bool get isScore => this == score;
 
+  /// 고르는 값의 이름 (버튼, 화면 읽기)
+  String labelOf(MarkValue v) => switch (v) {
+    MarkValue.o => this == attend ? '출석' : '했어요',
+    MarkValue.x => this == attend ? '결석' : '안 했어요',
+    MarkValue.late => '지각',
+    MarkValue.dot => '사유 있음',
+  };
+
   /// 예전 이름도 읽어요: 'dawn'(새벽 점수, 없앰) → days. 모르는 이름은 mark.
   static PartType fromName(String? name) {
     if (name == 'dawn') return days;
@@ -76,20 +84,17 @@ enum PartType {
 
 /// 고르는 칸의 값. [code]가 폰에 저장되는 값입니다(바꾸지 마세요).
 enum MarkValue {
-  o('o', '○', '○'),
-  x('x', 'X', 'X'),
-  dot('dot', '·', '·'),
-  late('late', '지', '지각');
+  o('o', '○'),
+  x('x', 'X'),
+  dot('dot', '·'),
+  late('late', '지');
 
-  const MarkValue(this.code, this.symbol, this.buttonLabel);
+  const MarkValue(this.code, this.symbol);
 
   final String code;
 
-  /// 표에 보이는 글자 (읽어 주기·복사용. 화면은 MarkGlyph로 그려요)
+  /// 엑셀에 적는 글자 (화면은 MarkGlyph로 그려요)
   final String symbol;
-
-  /// 버튼 이름 (지각처럼 표보다 길게)
-  final String buttonLabel;
 
   /// 고를 때 사유를 적는 값 (· = 이번 주 해당 없음 등). 칸마다 끌 수 있어요(PartDef.dotReason).
   bool get needsNote => this == dot;
@@ -106,7 +111,13 @@ enum MarkValue {
 /// [id]는 항목 안에서 겹치지 않는 키로, 폰 기록과 이어지니 바꾸지 않습니다.
 @immutable
 class PartDef {
-  const PartDef({required this.id, required this.label, required this.type, this.dotReason = true});
+  const PartDef({
+    required this.id,
+    required this.label,
+    required this.type,
+    this.dotReason = true,
+    this.minus = const {},
+  });
 
   final String id;
   final String label;
@@ -115,6 +126,10 @@ class PartDef {
   /// · 를 고를 때 사유를 받는지 (강사 특별과제처럼 ·가 '과제 없음'뿐이면 false).
   /// 저장할 때 true(기본값)면 빼고, 없으면 true로 읽어요.
   final bool dotReason;
+
+  /// 빼는 점수. 'x' = 안 했을 때(요일 칸은 모자란 1회마다), 'late' = 지각, 'goal' = 요일 칸의 주 목표 횟수. 비면 안 빼요.
+  /// 과정 틀에 있는 칸은 틀의 값을 쓰고, 그 반에만 있는 항목만 여기 값을 써요.
+  final Map<String, int> minus;
 
   /// 이 칸에서 [v]를 고를 때 사유를 받아야 하는지
   bool needsNote(MarkValue v) => v.needsNote && dotReason;
@@ -127,20 +142,47 @@ class PartDef {
       label: _str(m['label']),
       type: PartType.fromName(_strOrNull(m['type'])),
       dotReason: m['dotReason'] != false,
+      minus: {
+        for (final e in _map(m['minus']).entries)
+          if (e.value case final num v when v.isFinite) '${e.key}': v.toInt(),
+      },
     );
   }
 
-  Map<String, dynamic> toMap() => {'id': id, 'label': label, 'type': type.name, if (!dotReason) 'dotReason': false};
+  Map<String, dynamic> toMap() => {
+    'id': id,
+    'label': label,
+    'type': type.name,
+    if (!dotReason) 'dotReason': false,
+    if (minus.isNotEmpty) 'minus': minus,
+  };
 
-  PartDef copyWith({String? label, PartType? type, bool? dotReason}) =>
-      PartDef(id: id, label: label ?? this.label, type: type ?? this.type, dotReason: dotReason ?? this.dotReason);
+  /// 종류를 바꾸면 빼는 점수는 비워요(종류마다 키가 달라요)
+  PartDef copyWith({String? label, PartType? type, bool? dotReason, Map<String, int>? minus}) => PartDef(
+    id: id,
+    label: label ?? this.label,
+    type: type ?? this.type,
+    dotReason: dotReason ?? this.dotReason,
+    minus: minus ?? (type == null || type == this.type ? this.minus : const {}),
+  );
 
   @override
   bool operator ==(Object other) =>
-      other is PartDef && other.id == id && other.label == label && other.type == type && other.dotReason == dotReason;
+      other is PartDef &&
+      other.id == id &&
+      other.label == label &&
+      other.type == type &&
+      other.dotReason == dotReason &&
+      mapEquals(other.minus, minus);
 
   @override
-  int get hashCode => Object.hash(id, label, type, dotReason);
+  int get hashCode => Object.hash(
+    id,
+    label,
+    type,
+    dotReason,
+    Object.hashAllUnordered([for (final e in minus.entries) Object.hash(e.key, e.value)]),
+  );
 }
 
 /// 체크 항목 하나. [id]는 폰 기록과 이어지는 키라 바꾸지 않습니다.

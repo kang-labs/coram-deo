@@ -1,114 +1,36 @@
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
 import '../../../app/widgets.dart';
-import '../../../core/admin.dart';
 import '../../../core/models/course.dart';
 import '../../../core/models/course_defaults.dart';
+import '../../../core/models/course_template.dart';
 import '../../course/data/course_repository.dart';
 import '../../course/logic/course_providers.dart';
-import '../logic/admin_providers.dart';
 import 'course_editor_screen.dart';
 import '../../roster/logic/roster_providers.dart';
 import '../../roster/ui/roster_tab.dart';
-import '../../roster/ui/users_screen.dart';
+import '../../staff/logic/class_book.dart';
 import 'leaders_sheet.dart';
 
-/// 관리자 모드: 구글 로그인(관리자 이메일만) → 반 목록
+/// 반과 학기: 새 학기, 날짜, 반 추가·편집·복사·숨기기 (양육국 탭 > 관리에서 열어요)
 class AdminScreen extends ConsumerWidget {
   const AdminScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final auth = ref.watch(authStateProvider);
-    final user = auth.valueOrNull;
-    final isAdmin = ref.watch(isAdminProvider);
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('관리자 모드'),
-        actions: [
-          // 숫자 비밀번호 로그인은 첫 번째 관리자 계정만 써서, 그 계정으로 구글 로그인했을 때만 바꿀 수 있어요
-          if (isAdmin &&
-              user?.email?.toLowerCase() == adminEmails.first &&
-              (ref.watch(signedInWithGoogleProvider).valueOrNull ?? false))
-            IconButton(
-              tooltip: '관리자 비밀번호 바꾸기',
-              onPressed: () => _changePin(context, ref),
-              icon: const Icon(Icons.key_rounded),
-            ),
-          if (user != null)
-            IconButton(
-              tooltip: '로그아웃',
-              onPressed: () => ref.read(authRepositoryProvider).signOut(),
-              icon: const Icon(Icons.logout_rounded),
-            ),
-        ],
-      ),
-      floatingActionButton: isAdmin
-          ? FloatingActionButton.extended(
-              onPressed: () => _addCourse(context, ref),
-              icon: const Icon(Icons.add_rounded),
-              label: const Text('반 추가'),
-            )
-          : null,
-      body: auth.isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : user == null
-          ? const _SignInView()
-          : !isAdmin
-          ? EmptyState(
-              icon: Icons.lock_rounded,
-              title: '관리자 계정이 아니에요',
-              message: '${user.email ?? '이 계정'}은 관리자로 등록되어 있지 않아요.',
-              action: OutlinedButton(
-                onPressed: () => ref.read(authRepositoryProvider).signOut(),
-                child: const Text('다른 계정으로 로그인'),
-              ),
-            )
-          : const _CourseAdminList(),
-    );
-  }
-
-  /// 구글로 로그인한 관리자만: 숫자 6자리 두 번 입력해서 바꿔요
-  Future<void> _changePin(BuildContext context, WidgetRef ref) async {
-    Future<String?> ask(String title) => showTextInputDialog(
-      context,
-      title: title,
-      label: '숫자 6자리',
-      maxLength: 6,
-      digitsOnly: true,
-      confirmText: '다음',
-      helper: '다음부터 관리자 모드에 이 번호로 들어와요.',
-    );
-    final pin = await ask('새 관리자 비밀번호');
-    if (pin == null || !context.mounted) return;
-    if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
-      await showInfoDialog(context, body: '숫자 6자리로 정해 주세요.');
-      return;
-    }
-    final again = await ask('한 번 더 입력');
-    if (again == null || !context.mounted) return;
-    if (again != pin) {
-      await showInfoDialog(context, body: '두 번 입력한 번호가 달라요. 다시 해 주세요.');
-      return;
-    }
-    try {
-      await ref.read(authRepositoryProvider).changePin(pin);
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('관리자 비밀번호를 바꿨어요.')));
-      }
-    } on FirebaseAuthException catch (e) {
-      if (!context.mounted) return;
-      final body = e.code == 'requires-recent-login'
-          ? '보안을 위해 로그아웃했다가 구글로 다시 로그인한 뒤 바꿔 주세요.'
-          : '바꾸지 못했어요. 인터넷 연결을 확인해 주세요. (${e.code})';
-      await showInfoDialog(context, title: '바꾸지 못했어요', body: body);
-    }
-  }
+  Widget build(BuildContext context, WidgetRef ref) => Scaffold(
+    appBar: AppBar(title: const Text('반과 학기')),
+    floatingActionButton: FloatingActionButton.extended(
+      onPressed: () => _addCourse(context, ref),
+      icon: const Icon(LucideIcons.plus),
+      label: const Text('반 추가'),
+    ),
+    body: const _CourseAdminList(),
+  );
 
   Future<void> _addCourse(BuildContext context, WidgetRef ref) async {
     final list = ref.read(allCoursesProvider).valueOrNull ?? const <Course>[];
@@ -120,7 +42,7 @@ class AdminScreen extends ConsumerWidget {
       order: _nextOrder(list),
       visible: false,
       weeks: List.filled(defaultWeekCount, const WeekInfo(date: '')),
-      items: defaultItems,
+      items: (ref.read(templatesProvider).valueOrNull?['etc'] ?? CourseTemplate.standard).classItems,
       guide: defaultGuide,
     );
     await openCourseEditor(context, course, isNew: true);
@@ -143,98 +65,6 @@ Future<void> openCourseEditor(BuildContext context, Course course, {bool isNew =
   ),
 );
 
-class _SignInView extends ConsumerStatefulWidget {
-  const _SignInView();
-
-  @override
-  ConsumerState<_SignInView> createState() => _SignInViewState();
-}
-
-class _SignInViewState extends ConsumerState<_SignInView> {
-  final _pin = TextEditingController();
-  bool _busy = false;
-
-  @override
-  void dispose() {
-    _pin.dispose();
-    super.dispose();
-  }
-
-  Future<void> _run(Future<void> Function() signIn) async {
-    setState(() => _busy = true);
-    try {
-      await signIn();
-    } on FirebaseAuthException catch (e) {
-      if (mounted) await showInfoDialog(context, title: '로그인하지 못했어요', body: _authMessage(e));
-    } catch (e) {
-      if (mounted) await showInfoDialog(context, title: '로그인하지 못했어요', body: '잠시 후 다시 시도해 주세요.\n($e)');
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  static String _authMessage(FirebaseAuthException e) => switch (e.code) {
-    'wrong-password' || 'invalid-credential' || 'invalid-login-credentials' => '비밀번호가 맞지 않아요.',
-    'too-many-requests' => '여러 번 틀려서 잠시 막혔어요. 조금 뒤에 다시 해 주세요.',
-    'network-request-failed' => '인터넷 연결을 확인해 주세요.',
-    'user-not-found' || 'operation-not-allowed' => '아직 관리자 비밀번호가 정해지지 않았어요.',
-    _ => '잠시 후 다시 시도해 주세요. (${e.code})',
-  };
-
-  void _signInWithPin() {
-    final pin = _pin.text.trim();
-    if (pin.length != 6) {
-      showInfoDialog(context, body: '숫자 6자리를 넣어 주세요.');
-      return;
-    }
-    _run(() => ref.read(authRepositoryProvider).signInWithPin(pin));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: AppLayout.listPadding(context, top: 32),
-      children: [
-        const Center(child: IconBubble(icon: Icons.admin_panel_settings_rounded, size: 64)),
-        const SizedBox(height: 16),
-        const Text(
-          '관리자만 쓸 수 있어요',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 8),
-        const MutedText('관리자 비밀번호(숫자 6자리)를 넣어 주세요.', textAlign: TextAlign.center),
-        const SizedBox(height: 24),
-        TextField(
-          controller: _pin,
-          obscureText: true,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 24, letterSpacing: 8),
-          decoration: const InputDecoration(hintText: '••••••', counterText: ''),
-          onSubmitted: (_) => _signInWithPin(),
-        ),
-        const SizedBox(height: 16),
-        FilledButton.icon(
-          onPressed: _busy ? null : _signInWithPin,
-          icon: _busy
-              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Icon(Icons.login_rounded),
-          label: const Text('로그인'),
-        ),
-        const SizedBox(height: 32),
-        // 비밀번호를 잊었을 때만 쓰는 구글 로그인 (눈에 덜 띄게)
-        TextButton(
-          onPressed: _busy ? null : () => _run(() => ref.read(authRepositoryProvider).signInWithGoogle()),
-          child: MutedText('비밀번호를 잊었어요 · 구글 계정으로 로그인', style: const TextStyle(fontSize: 13)),
-        ),
-      ],
-    );
-  }
-}
-
 /// 반 하나에 할 수 있는 일 (메뉴 순서대로)
 enum _CourseAction { edit, roster, leaders, copy, toggleVisible, delete }
 
@@ -244,7 +74,7 @@ class _CourseAdminList extends ConsumerWidget {
   String _label(_CourseAction a, Course c) => switch (a) {
     _CourseAction.edit => '편집',
     _CourseAction.roster => '출석부 보기',
-    _CourseAction.leaders => '반장·총무·양육국 정하기',
+    _CourseAction.leaders => '반장·총무 정하기',
     _CourseAction.copy => '다음 기수로 복사',
     _CourseAction.toggleVisible => c.visible ? '숨기기' : '보이기',
     _CourseAction.delete => '삭제',
@@ -293,7 +123,7 @@ class _CourseAdminList extends ConsumerWidget {
     final semester = known ?? 0;
     return courses.when(
       loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => EmptyState(icon: Icons.cloud_off_rounded, title: '반 목록을 못 불러왔어요', message: '$e'),
+      error: (e, _) => EmptyState(icon: LucideIcons.cloudOff, title: '반 목록을 못 불러왔어요', message: '$e'),
       data: (list) {
         final next = [
           for (final c in list)
@@ -322,25 +152,6 @@ class _CourseAdminList extends ConsumerWidget {
         return ListView(
           padding: AppLayout.listPadding(context, bottom: 96),
           children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: SoftCard(
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const UsersScreen())),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    CardHeader(
-                      icon: Icons.people_alt_rounded,
-                      title: '사용자 관리',
-                      trailing: Icon(Icons.chevron_right_rounded),
-                    ),
-                    SizedBox(height: 6),
-                    MutedText('모든 반 사람 보기 · 데이터 가져와 주기 · 반 옮기기 · 출석부에서 지우기', style: TextStyle(fontSize: 13)),
-                  ],
-                ),
-              ),
-            ),
             if (known != null)
               _SemesterCard(semester: semester, current: now, next: next, all: list)
             else
@@ -395,16 +206,15 @@ class _AdminCourseCard extends StatelessWidget {
                       c.scheduleLabel,
                       '${c.weeks.length}주',
                       '순서 ${c.order}',
-                    ].join(' · '),
+                    ].join(', '),
                     style: const TextStyle(fontSize: 13),
                   ),
-                  if (c.chief.isNotEmpty || c.treasurer.isNotEmpty || c.staff.isNotEmpty)
+                  if (c.chief.isNotEmpty || c.treasurer.isNotEmpty)
                     MutedText(
                       [
                         if (c.chief.isNotEmpty) '반장 ${c.chief}',
                         if (c.treasurer.isNotEmpty) '총무 ${c.treasurer}',
-                        if (c.staff.isNotEmpty) '양육국 ${c.staff.map((s) => s.name).join(', ')}',
-                      ].join(' · '),
+                      ].join(', '),
                       style: const TextStyle(fontSize: 13),
                     ),
                 ],
@@ -477,7 +287,7 @@ class _SemesterCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const CardHeader(icon: Icons.event_repeat_rounded, title: '학기 넘기기', tone: Tone.warm),
+          const CardHeader(icon: LucideIcons.calendarSync, title: '학기 넘기기', tone: Tone.warm),
           const SizedBox(height: 8),
           MutedText(
             next.isEmpty
@@ -489,13 +299,13 @@ class _SemesterCard extends ConsumerWidget {
           if (next.isEmpty)
             OutlinedButton.icon(
               onPressed: current.isEmpty ? null : () => _prepare(context, ref),
-              icon: const Icon(Icons.copy_all_rounded),
+              icon: const Icon(LucideIcons.copy),
               label: const Text('다음 학기 준비하기'),
             )
           else
             FilledButton.icon(
               onPressed: () => _start(context, ref),
-              icon: const Icon(Icons.play_arrow_rounded),
+              icon: const Icon(LucideIcons.play),
               label: const Text('새 학기 시작하기'),
             ),
         ],

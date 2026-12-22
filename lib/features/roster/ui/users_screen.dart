@@ -1,19 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
 import '../../../app/widgets.dart';
+import '../../../core/dates.dart';
 import '../../../core/local_storage.dart';
 import '../../../core/models/course.dart';
+import '../../course/logic/course_providers.dart';
 import '../../course/ui/course_picker_screen.dart' show CourseGroupHeader, groupCourses;
+import '../../staff/logic/class_book.dart';
+import '../../staff/ui/save_with_notice.dart';
 import '../data/roster_repository.dart';
 import '../logic/roster_providers.dart';
 import 'member_sheet.dart';
 
 /// 사용자 관리 보기 방식. 고른 방식은 폰에 기억해요.
 enum UsersView {
-  byName('이름순', Icons.sort_by_alpha_rounded),
-  byCourse('반별', Icons.groups_rounded);
+  byName('이름순', LucideIcons.arrowDownAZ),
+  byCourse('반별', LucideIcons.users);
 
   const UsersView(this.label, this.icon);
 
@@ -58,7 +64,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 10, bottom: 2),
             child: Text(
-              '${c.name.isEmpty ? '(이름 없는 반)' : c.name} · ${byCourse[c.id]!.length}명',
+              '${c.name.isEmpty ? '(이름 없는 반)' : c.name} ${byCourse[c.id]!.length}명',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
           ),
@@ -73,12 +79,13 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
   @override
   Widget build(BuildContext context) {
     final users = ref.watch(adminUsersProvider);
+    final semester = ref.watch(semesterProvider).valueOrNull;
     return Scaffold(
       appBar: AppBar(title: const Text('사용자 관리')),
       body: users.when(
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => EmptyState(
-          icon: Icons.cloud_off_rounded,
+          icon: LucideIcons.cloudOff,
           title: '사용자 목록을 못 불러왔어요',
           message: '인터넷 연결을 확인해 주세요.\n($e)',
           action: OutlinedButton(onPressed: _refresh, child: const Text('다시 불러오기')),
@@ -94,7 +101,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
               padding: AppLayout.listPadding(context),
               children: [
                 TextField(
-                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: '이름으로 찾기'),
+                  decoration: const InputDecoration(prefixIcon: Icon(LucideIcons.search), hintText: '이름으로 찾기'),
                   onChanged: (v) => setState(() => _query = v),
                 ),
                 const SizedBox(height: 10),
@@ -107,7 +114,15 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                   onSelectionChanged: (s) => _setView(s.first),
                 ),
                 const SizedBox(height: 8),
-                MutedText('${all.length}명 · 앱에서 반을 고른 사람이 보여요. 아래로 당기면 새로 불러와요.', style: const TextStyle(fontSize: 13)),
+                // 새 폰 이어 주기: 지금 학기에 같은 이름이 둘인 사람
+                if (_query.isEmpty)
+                  for (final u in all)
+                    if (u.member.older.isNotEmpty && u.course.semester == semester)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: _SamePersonCard(entry: u),
+                      ),
+                MutedText('${all.length}명, 앱에서 반을 고른 사람이 보여요. 아래로 당기면 새로 불러와요.', style: const TextStyle(fontSize: 13)),
                 if (shown.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 32),
@@ -121,6 +136,84 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// 같은 반에 같은 이름이 둘일 때: 한 번 눌러 예전 기록을 새 폰에 이어 줘요.
+/// 이름만으로는 다른 사람일 수 있어서 저절로 잇지 않아요.
+class _SamePersonCard extends ConsumerWidget {
+  const _SamePersonCard({required this.entry});
+
+  final UserEntry entry;
+
+  static String _day(DateTime? d) => d == null ? '모르는 날' : monthDay(d);
+
+  Future<void> _same(BuildContext context, WidgetRef ref) async {
+    final (:course, :member, phoneCid: _) = entry;
+    final container = ProviderScope.containerOf(context);
+    final ok = await showConfirmDialog(
+      context,
+      title: '${member.name} 님 기록을 이을까요?',
+      body: '예전 폰 기록을 새 폰의 빈 칸에 넣고, 예전 이름은 출석부에서 지워요. 되돌릴 수 없어요.',
+      ok: '같은 사람',
+    );
+    if (!ok || !context.mounted) return;
+    await saveWithNotice(
+      context,
+      ref.read(adminRosterRepositoryProvider).giveBack(course.id, member, member.older),
+      '${member.name} 님 기록을 이었어요. 새 폰에서 앱을 열면 보여요.',
+    );
+    container.invalidate(adminUsersProvider);
+    container.invalidate(classBooksProvider);
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final (:course, :member, phoneCid: _) = entry;
+    Widget line(String label, String value) => Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Row(
+        children: [
+          Expanded(child: MutedText(label)),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ],
+      ),
+    );
+    return SoftCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('같은 사람인가요?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          MutedText(
+            '${course.name}에 "${member.name}"이라는 이름이 ${member.older.length + 1}개예요',
+            style: const TextStyle(fontSize: 13),
+          ),
+          const SizedBox(height: 4),
+          line('예전 폰', '${_day(member.older.first.updatedAt)}까지 기록'),
+          line('새 폰', '${_day(member.updatedAt)}에 올림'),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton(onPressed: () => _same(context, ref), child: const Text('같은 사람')),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => showInfoDialog(
+                    context,
+                    title: '이름으로 나눠 주세요',
+                    body: '두 사람에게 설정 > 내 이름에서 이름 뒤에 A, B를 붙여 달라고 해 주세요. (예: ${member.name}A)\n그러면 출석부에 따로 나와요.',
+                  ),
+                  child: const Text('다른 사람'),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -152,10 +245,10 @@ class _UserTile extends StatelessWidget {
         ],
       ),
       subtitle: Text(
-        '${member.device == null ? '' : '${member.device!.label} · '}'
-        '${memberDocLine(member)}${older == 0 ? '' : ' · 같은 이름 예전 $older'}',
+        '${member.device == null ? '' : '${member.device!.label}, '}'
+        '${memberDocLine(member)}${older == 0 ? '' : ', 같은 이름 예전 $older'}',
       ),
-      trailing: const Icon(Icons.chevron_right_rounded),
+      trailing: const Icon(LucideIcons.chevronRight),
       onTap: () => showMemberSheet(context, course, member, [
         for (final u in all)
           if (u.course.id == course.id) u.member,

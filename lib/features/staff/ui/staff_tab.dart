@@ -1,0 +1,345 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../../app/layout.dart';
+import '../../../app/theme.dart';
+import '../../../app/widgets.dart';
+import '../../../core/models/course.dart';
+import '../../admin/logic/admin_providers.dart';
+import '../../admin/ui/admin_screen.dart';
+import '../../export/data/share_excel.dart';
+import '../../feedback/logic/feedback_providers.dart';
+import '../../feedback/ui/feedback_screens.dart';
+import '../../home/logic/home_providers.dart';
+import '../../notice/ui/notice_screens.dart';
+import '../../roster/ui/roster_tab.dart';
+import '../../roster/ui/users_screen.dart';
+import '../../score/ui/template_screens.dart';
+import '../../week/logic/week_math.dart';
+import '../../week/logic/week_providers.dart';
+import '../logic/class_book.dart';
+import '../logic/staff_providers.dart';
+import 'staff_login_screen.dart';
+import 'staff_members_screen.dart';
+
+/// 양육국 탭 안의 보기
+enum StaffView {
+  classes('반 현황'),
+  manage('관리');
+
+  const StaffView(this.label);
+
+  final String label;
+}
+
+/// 양육국 탭: 지금 학기 모든 반 현황과 관리 메뉴
+class StaffTab extends ConsumerStatefulWidget {
+  const StaffTab({super.key});
+
+  @override
+  ConsumerState<StaffTab> createState() => _StaffTabState();
+}
+
+class _StaffTabState extends ConsumerState<StaffTab> {
+  /// 고른 주차(1부터). null이면 반마다 오늘 주(반마다 시작한 날이 달라요).
+  int? _week;
+
+  StaffView _view = StaffView.classes;
+
+  /// 탭을 처음 열기 전에는 서버를 읽지 않아요 (하단 탭은 모두 미리 만들어져요)
+  bool _opened = false;
+
+  Future<void> _refresh() => ref.refresh(classBooksProvider.future);
+
+  void _open(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
+
+  int _weekOf(Course c, DateTime today) {
+    final last = c.weeks.length;
+    return last == 0 ? 0 : (_week ?? (currentWeekIndex(c.classDates, today) ?? 0) + 1).clamp(1, last);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _opened = _opened || ref.watch(homeTabProvider) == HomeTab.staff;
+    if (!_opened) return const SizedBox.shrink();
+    final async = ref.watch(classBooksProvider);
+    final today = ref.watch(todayProvider);
+    final books = async.valueOrNull;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(AppLayout.sidePadding, 8, AppLayout.sidePadding, 4),
+          child: SelectPills<StaffView>(
+            options: SelectPills.simple({for (final v in StaffView.values) v: v.label}),
+            selected: _view,
+            onSelected: (v) => setState(() => _view = v ?? _view),
+          ),
+        ),
+        Expanded(child: _view == StaffView.classes ? _classes(async, books, today) : _manage(books)),
+      ],
+    );
+  }
+
+  /// 같은 반에 같은 이름이 둘인 사람 수 ('같은 사람인가요?'를 물어볼 수)
+  static int sameNames(List<ClassBook>? books) =>
+      books?.fold<int>(0, (n, b) => n + b.members.where((m) => m.older.isNotEmpty).length) ?? 0;
+
+  Widget _manage(List<ClassBook>? books) {
+    final email = ref.watch(authStateProvider).valueOrNull?.email ?? '';
+    return ListView(
+      padding: AppLayout.listPadding(context),
+      children: [
+        _menu(LucideIcons.userCog, '사용자 관리', '반 옮기기, 새 폰 이어 주기', () => _open(const UsersScreen()), sameNames(books)),
+        _menu(LucideIcons.calendarCog, '반과 학기', '새 학기, 날짜, 반 추가', () => _open(const AdminScreen())),
+        _menu(LucideIcons.layers, '과정 틀', '항목과 배점', () => _open(const TemplatesScreen())),
+        if (ref.watch(isDirectorProvider))
+          _menu(
+            LucideIcons.userPlus,
+            '양육국 등록',
+            '국장에게만 보여요',
+            () => _open(const StaffMembersScreen()),
+            ref.watch(staffRequestsProvider).valueOrNull?.length ?? 0,
+          ),
+        if (ref.watch(isAdminProvider))
+          _menu(
+            LucideIcons.messageSquare,
+            '받은 피드백',
+            '나에게만 보여요',
+            () => _open(const FeedbackListScreen()),
+            ref.watch(newFeedbackProvider),
+          ),
+        _menu(LucideIcons.logIn, '로그인한 구글 계정', email, () => _open(const StaffLoginScreen())),
+      ],
+    );
+  }
+
+  Widget _classes(AsyncValue<List<ClassBook>> async, List<ClassBook>? books, DateTime today) {
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        padding: AppLayout.listPadding(context),
+        children: [
+          if (books != null && books.isNotEmpty) ...[
+            _weekHeader(books, today),
+            const SizedBox(height: 8),
+            for (final b in books)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: ClassCard(
+                  book: b,
+                  week: _weekOf(b.course, today),
+                  today: today,
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => AdminRosterScreen(course: b.course, week: _weekOf(b.course, today)),
+                      ),
+                    );
+                    // 고치고 돌아오면 현황도 새로
+                    if (mounted) ref.invalidate(classBooksProvider);
+                  },
+                ),
+              ),
+          ] else if (async.isLoading)
+            const _LoadingCards()
+          else if (async.hasError)
+            EmptyState(
+              icon: LucideIcons.cloudOff,
+              title: '반 현황을 못 불러왔어요',
+              message: '인터넷 연결을 확인하고 다시 불러와 주세요.',
+              action: OutlinedButton(onPressed: _refresh, child: const Text('다시 불러오기')),
+            )
+          else
+            const EmptyState(icon: LucideIcons.users, title: '지금 학기 반이 없어요', message: '관리 > 반과 학기에서 반을 추가해 주세요.'),
+          if (async.hasError && books != null)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: MutedText('새로 불러오지 못해서 전에 받은 현황을 보여 주고 있어요.', style: TextStyle(fontSize: 13)),
+            ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () => _open(const NoticeWriteScreen()),
+                  icon: const Icon(LucideIcons.megaphone),
+                  label: const Text('공지 보내기'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: books == null || books.isEmpty ? null : () => shareAllExcel(context, books, today),
+                  icon: const Icon(LucideIcons.share2),
+                  label: const Text('전체 엑셀'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _weekHeader(List<ClassBook> books, DateTime today) {
+    final last = books.map((b) => b.course.weeks.length).reduce((a, b) => a > b ? a : b);
+    // 지금 보고 있는 가장 늦은 주에서 앞뒤로 움직여요
+    final now = books.map((b) => _weekOf(b.course, today)).reduce((a, b) => a > b ? a : b);
+    return Row(
+      children: [
+        IconButton(
+          tooltip: '지난 주',
+          onPressed: now > 1 ? () => setState(() => _week = now - 1) : null,
+          icon: const Icon(LucideIcons.chevronLeft, size: 32),
+        ),
+        Expanded(
+          child: Text(
+            _week == null ? '이번 주 현황' : '$_week주차 현황',
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          ),
+        ),
+        if (_week != null) TextButton(onPressed: () => setState(() => _week = null), child: const Text('이번 주로')),
+        IconButton(
+          tooltip: '다음 주',
+          onPressed: now < last ? () => setState(() => _week = now + 1) : null,
+          icon: const Icon(LucideIcons.chevronRight, size: 32),
+        ),
+      ],
+    );
+  }
+
+  Widget _menu(IconData icon, String title, String subtitle, VoidCallback onTap, [int badge = 0]) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: SoftCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      onTap: onTap,
+      child: Row(
+        children: [
+          IconBubble(icon: icon, size: 40),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                MutedText(subtitle, style: const TextStyle(fontSize: 13)),
+              ],
+            ),
+          ),
+          if (badge > 0)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Badge(label: Text('$badge'), largeSize: 20),
+            ),
+          Icon(LucideIcons.chevronRight, color: context.palette.hint),
+        ],
+      ),
+    ),
+  );
+}
+
+/// 반 하나의 그 주 현황: 반 이름, 사람 수, 출석 수, 검토 상태
+class ClassCard extends StatelessWidget {
+  const ClassCard({super.key, required this.book, required this.week, required this.today, required this.onTap});
+
+  final ClassBook book;
+
+  /// 주차(1부터). 일정표가 없는 반은 0.
+  final int week;
+  final DateTime today;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (:course, :members, :scores) = book;
+    final a = week == 0 ? null : attendance(course, members, week);
+    final review = week == 0 || members.isEmpty ? null : ReviewState.of(scores.reviews[week], book.totals(week, today));
+    return SoftCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(course.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                    if (course.groupTitle.isNotEmpty)
+                      MutedText(course.groupTitle, style: const TextStyle(fontSize: 13)),
+                  ],
+                ),
+              ),
+              if (review != null)
+                TinyBadge(
+                  review.label,
+                  tone: switch (review) {
+                    ReviewState.none => Tone.neutral,
+                    ReviewState.done => Tone.success,
+                    ReviewState.changed => Tone.warm,
+                  },
+                ),
+              const SizedBox(width: 6),
+              MutedText('${members.length}명'),
+              Icon(LucideIcons.chevronRight, color: context.palette.hint),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (members.isEmpty)
+            const MutedText('아직 이 반을 고른 사람이 없어요', style: TextStyle(fontSize: 13))
+          else if (a == null)
+            const MutedText('출석 칸이 없는 반이에요', style: TextStyle(fontSize: 13))
+          else
+            Row(
+              children: [
+                for (final (label, n) in [('출석', a.o), ('지각', a.late), ('결석', a.x), ('미입력', a.blank)])
+                  Expanded(
+                    child: Column(
+                      children: [
+                        Text(
+                          '$n',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: n == 0 ? context.palette.inkSoft : context.palette.ink,
+                          ),
+                        ),
+                        MutedText(label, style: const TextStyle(fontSize: 12)),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 불러오는 동안 반 카드 자리
+class _LoadingCards extends StatelessWidget {
+  const _LoadingCards();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    label: '반 현황을 불러오는 중',
+    child: Column(
+      children: [
+        for (var i = 0; i < 3; i++)
+          Container(
+            height: 118,
+            margin: const EdgeInsets.only(bottom: 10),
+            decoration: BoxDecoration(
+              color: context.palette.surfaceMuted,
+              borderRadius: BorderRadius.circular(AppTheme.radius),
+            ),
+          ),
+      ],
+    ),
+  );
+}

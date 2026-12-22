@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/sheets.dart';
@@ -38,7 +39,7 @@ String _day(DateTime? d) => d == null ? '모름' : '${d.year}.${pad2(d.month)}.$
 
 /// 문서 하나 설명: 마지막으로 올린 날 · 기록 있는 주 수 (사용자 목록·후보 목록이 같이 써요)
 String memberDocLine(Member d) =>
-    '마지막으로 올린 날 ${_day(d.updatedAt)} · ${d.record.isEmpty ? '기록 없음' : '${d.record.weekCount}주 기록'}';
+    '마지막으로 올린 날 ${_day(d.updatedAt)}, ${d.record.isEmpty ? '기록 없음' : '${d.record.weekCount}주 기록'}';
 
 class _MemberSheet extends ConsumerWidget {
   const _MemberSheet({required this.course, required this.member, required this.courseMembers, this.phoneCid});
@@ -149,7 +150,7 @@ class _MemberSheet extends ConsumerWidget {
         const SizedBox(height: 16),
         FilledButton.icon(
           onPressed: canImport ? () => _import(context, ref) : null,
-          icon: const Icon(Icons.restore_rounded),
+          icon: const Icon(LucideIcons.rotateCcw),
           label: Text(canImport ? '데이터 가져와 주기' : '가져올 기록이 없어요'),
         ),
         const SizedBox(height: 4),
@@ -157,7 +158,7 @@ class _MemberSheet extends ConsumerWidget {
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => _move(context, ref),
-          icon: const Icon(Icons.swap_horiz_rounded),
+          icon: const Icon(LucideIcons.arrowLeftRight),
           label: const Text('반 옮기기'),
         ),
         if (phone != null && phone != course.id) ...[
@@ -170,7 +171,7 @@ class _MemberSheet extends ConsumerWidget {
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => _remove(context, ref),
-          icon: const Icon(Icons.person_remove_rounded),
+          icon: const Icon(LucideIcons.userMinus),
           label: const Text('출석부에서 지우기'),
         ),
       ],
@@ -196,7 +197,7 @@ class _ImportPickerState extends State<_ImportPicker> {
     contentPadding: EdgeInsets.zero,
     title: Text(d.name),
     subtitle: Text(memberDocLine(d)),
-    trailing: const Icon(Icons.chevron_right_rounded),
+    trailing: const Icon(LucideIcons.chevronRight),
     onTap: () => Navigator.of(context).pop(d),
   );
 
@@ -224,7 +225,7 @@ class _ImportPickerState extends State<_ImportPicker> {
         const MutedText('같은 반 기록만 가져올 수 있어요.', style: TextStyle(fontSize: 13)),
         const SizedBox(height: 12),
         TextField(
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.search_rounded), hintText: '이름으로 찾기'),
+          decoration: const InputDecoration(prefixIcon: Icon(LucideIcons.search), hintText: '이름으로 찾기'),
           onChanged: (v) => setState(() => _query = v),
         ),
         if (same.isNotEmpty) ...[_header('같은 이름 기록'), for (final d in same) _tile(d)],
@@ -293,7 +294,7 @@ class _CoursePicker extends ConsumerWidget {
                       c.name.isEmpty ? '(이름 없는 반)' : c.name,
                       style: TextStyle(color: context.palette.ink, fontWeight: FontWeight.w600),
                     ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
+                    trailing: const Icon(LucideIcons.chevronRight),
                     onTap: () => Navigator.of(context).pop(c),
                   ),
               ],

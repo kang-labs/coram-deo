@@ -27,6 +27,9 @@ class CourseRecord {
     return raw is Map ? raw['v'] : raw;
   }
 
+  /// 저장된 그대로 (사유가 있으면 {v, note}). 고치기 전 값을 남길 때 써요.
+  Object? raw(int week, String itemId, String partId) => _weeks[week]?[itemId]?[partId];
+
   /// 그 칸의 사유 (· 고를 때 적은 글). 없으면 null.
   String? note(int week, String itemId, String partId) {
     final raw = _weeks[week]?[itemId]?[partId];
