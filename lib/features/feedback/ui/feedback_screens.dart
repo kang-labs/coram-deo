@@ -168,14 +168,16 @@ class _FeedbackListScreenState extends ConsumerState<FeedbackListScreen> {
                         children: [
                           Row(
                             children: [
-                              Flexible(
-                                child: Text(f.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                              Expanded(
+                                child: Wrap(
+                                  spacing: 8,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(f.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                                    if (f.at?.isAfter(seenBefore) ?? false) const TinyBadge('새 피드백', tone: Tone.warm),
+                                  ],
+                                ),
                               ),
-                              if (f.at?.isAfter(seenBefore) ?? false) ...[
-                                const SizedBox(width: 8),
-                                const TinyBadge('새 피드백', tone: Tone.warm),
-                              ],
-                              const Spacer(),
                               IconButton(
                                 tooltip: '피드백 지우기',
                                 onPressed: () => _remove(f),

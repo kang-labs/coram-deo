@@ -19,8 +19,10 @@ void _connectEmulators() {
   // 안드로이드 에뮬레이터에서 PC는 10.0.2.2
   const host = String.fromEnvironment('FIREBASE_EMULATOR_HOST', defaultValue: '10.0.2.2');
   for (final app in [Firebase.app(), Firebase.app(adminAppName)]) {
-    FirebaseFirestore.instanceFor(app: app).useFirestoreEmulator(host, 8080);
-    FirebaseAuth.instanceFor(app: app).useAuthEmulator(host, 9099);
+    FirebaseFirestore.instanceFor(app: app)
+        .useFirestoreEmulator(host, const int.fromEnvironment('FIRESTORE_PORT', defaultValue: 8080));
+    FirebaseAuth.instanceFor(app: app)
+        .useAuthEmulator(host, const int.fromEnvironment('AUTH_PORT', defaultValue: 9099));
   }
 }
 

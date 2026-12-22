@@ -15,3 +15,6 @@ key.properties
 
 # Gradle 빌드 보고서
 /build/
+
+# 코틀린 빌드 기록
+/.kotlin/

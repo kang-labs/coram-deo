@@ -65,7 +65,7 @@ class _RosterViewState extends ConsumerState<RosterView> {
 
   Course get _c => widget.course;
 
-  /// 표 끝에 붙는 점수 열 (표를 그대로 쓰려고 항목 모양으로)
+  /// 이름 옆에 붙는 점수 열 (표를 그대로 쓰려고 항목 모양으로)
   static const _totalId = '#total', _sumId = '#sum';
 
   static ItemDef _scoreColumn(String id, String label) => ItemDef(
@@ -157,8 +157,9 @@ class _RosterViewState extends ConsumerState<RosterView> {
     final started = weekCountsZero(_c.weeks[_week], today);
     return RecordGrid(
       items: [
-        ..._c.items,
+        // 폰 세로 화면에서도 밀지 않고 보이게 이름 바로 옆에
         if (book != null) ...[_scoreColumn(_totalId, '총점'), _scoreColumn(_sumId, '누적')],
+        ..._c.items,
       ],
       headerLabel: '이름',
       firstColumnWidth: 84,
@@ -245,6 +246,7 @@ class _RosterViewState extends ConsumerState<RosterView> {
               ],
             ),
           ),
+          const SizedBox(width: 8),
           if (state == ReviewState.done)
             TextButton(onPressed: () => save(null), child: const Text('검토 취소'))
           else

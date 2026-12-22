@@ -72,6 +72,7 @@ class _ScoreDialogState extends ConsumerState<_ScoreDialog> {
     return AlertDialog(
       title: Text('${widget.member.name} 님 ${widget.week}주차 총점', textAlign: TextAlign.center),
       scrollable: true,
+      insetPadding: const EdgeInsets.all(24),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -81,28 +82,32 @@ class _ScoreDialogState extends ConsumerState<_ScoreDialog> {
             children: [
               _round(LucideIcons.minus, '1점 더 빼기', _value < _max ? () => _step(1) : null),
               const SizedBox(width: 12),
-              SizedBox(
-                width: 112,
-                child: TextField(
-                  controller: _minus,
-                  textAlign: TextAlign.center,
-                  style: big.copyWith(color: p.ink),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [
-                    FilteringTextInputFormatter.digitsOnly,
-                    // 한 주 최대 점수까지만
-                    TextInputFormatter.withFunction((old, next) => (int.tryParse(next.text) ?? 0) > _max ? old : next),
-                  ],
-                  decoration: InputDecoration(
-                    prefixIcon: Padding(
-                      padding: const EdgeInsets.only(left: 14),
-                      child: Text('−', style: big.copyWith(color: p.ink)),
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 112),
+                  child: TextField(
+                    controller: _minus,
+                    textAlign: TextAlign.center,
+                    style: big.copyWith(color: p.ink),
+                    keyboardType: TextInputType.number,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.digitsOnly,
+                      // 한 주 최대 점수까지만
+                      TextInputFormatter.withFunction(
+                        (old, next) => (int.tryParse(next.text) ?? 0) > _max ? old : next,
+                      ),
+                    ],
+                    decoration: InputDecoration(
+                      prefixIcon: Padding(
+                        padding: const EdgeInsets.only(left: 14),
+                        child: Text('−', style: big.copyWith(color: p.ink)),
+                      ),
+                      prefixIconConstraints: const BoxConstraints(),
+                      contentPadding: const EdgeInsets.fromLTRB(4, 12, 20, 12),
                     ),
-                    prefixIconConstraints: const BoxConstraints(),
-                    contentPadding: const EdgeInsets.fromLTRB(4, 12, 20, 12),
+                    onTap: () => _minus.selection = TextSelection(baseOffset: 0, extentOffset: _minus.text.length),
+                    onChanged: (_) => setState(() {}),
                   ),
-                  onTap: () => _minus.selection = TextSelection(baseOffset: 0, extentOffset: _minus.text.length),
-                  onChanged: (_) => setState(() {}),
                 ),
               ),
               const SizedBox(width: 12),

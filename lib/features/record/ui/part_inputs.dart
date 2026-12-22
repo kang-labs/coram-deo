@@ -15,7 +15,7 @@ import 'mark_glyph.dart';
 
 /// 고르는 칸의 알약들과 그 앞 그림 (이번 주 화면, 양육국 고치기 창이 같이 써요)
 List<PillOption<String>> markOptions(PartType type) => [
-  for (final v in type.choices) (value: v.code, label: type.labelOf(v), tone: markTone(v)),
+  for (final v in type.choices) (value: v.code, label: v == MarkValue.dot ? '사유' : type.labelOf(v), tone: markTone(v)),
 ];
 
 Widget Function(String, Color) markPill(PartType type) =>

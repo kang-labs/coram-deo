@@ -85,17 +85,17 @@ void main() {
 
     // 출석은 출석/지각/결석, 교재예습은 했어요/안 했어요/사유, 구절암송은 했어요/안 했어요
     expect(find.bySemanticsLabel('지각'), findsOneWidget);
-    expect(find.bySemanticsLabel('사유 있음'), findsNWidgets(13)); // mark 칸 13개 (후기·금요기도회 등)
+    expect(find.bySemanticsLabel('사유'), findsNWidgets(13)); // mark 칸 13개 (후기·금요기도회 등)
   });
 
   testWidgets('· 고르면 사유를 꼭 적고(취소하면 그대로), 줄 아래 보이며, 다른 값으로 바꾸면 지워짐', (tester) async {
     final (_, prefs) = await _pumpApp(tester);
     // 교재예습(두 번째 카드)의 · — 첫 ·는 훈련의 후기
-    final dot = find.bySemanticsLabel('사유 있음').at(1);
+    final dot = find.bySemanticsLabel('사유').at(1);
 
     await tester.tap(dot);
     await tester.pumpAndSettle();
-    expect(find.text('사유'), findsOneWidget);
+    expect(find.widgetWithText(AlertDialog, '사유'), findsOneWidget);
     await tester.tap(find.text('취소'));
     await tester.pumpAndSettle();
     expect(prefs.getString('rec.jedae2'), isNull);
