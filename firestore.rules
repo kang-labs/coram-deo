@@ -7,13 +7,14 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // 숫자 비밀번호 로그인은 없앴어요. 관리자도 구글로만.
+    // 확인된 이메일만: 남의 이메일로 만든 계정에 자기 구글을 붙이는 것을 막아요.
     function isGoogle() {
-      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com';
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email_verified == true;
     }
 
     function isAdmin() {
       return isGoogle()
-        && request.auth.token.email_verified == true
         && request.auth.token.email in ['bible4217@gmail.com', 'kanglabscontact@gmail.com'];
     }
 
@@ -21,12 +22,12 @@ service cloud.firestore {
 
     // 양육국(국장·국원)과 관리자: 양육국 등록만 빼고 모든 관리
     function isManager() {
-      return isAdmin() || (request.auth != null && exists(staffDoc()));
+      return isAdmin() || (isGoogle() && exists(staffDoc()));
     }
 
     // 양육국장과 관리자: 양육국 등록까지
     function isDirector() {
-      return isAdmin() || (request.auth != null && exists(staffDoc()) && get(staffDoc()).data.role == 'director');
+      return isAdmin() || (isGoogle() && exists(staffDoc()) && get(staffDoc()).data.role == 'director');
     }
 
     // 가볍게 모양만 확인 (자세한 검사는 앱 편집 화면에서).
