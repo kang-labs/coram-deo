@@ -89,6 +89,29 @@ class Fixes {
     return r;
   }
 
+  /// 서버 원본이 아직 고친 값 그대로인지. 옛 버전 앱이 그 뒤 새 값을 올렸으면 false.
+  bool stillFixed(CourseRecord record, CellRef cell) {
+    final v = cells[cell]?.value;
+    return (record.value(cell.$1, cell.$2, cell.$3) ?? '') == (v == 0 ? '' : v);
+  }
+
+  /// 서버 원본에서 고친 칸을 본인이 적은 값으로 되돌린 기록 (폰에 돌려줄 때)
+  CourseRecord undo(CourseRecord record) {
+    var r = record;
+    for (final MapEntry(key: cell, value: c) in cells.entries) {
+      if (!stillFixed(r, cell)) continue;
+      final old = c.old;
+      r = r.withValue(
+        cell.$1,
+        cell.$2,
+        cell.$3,
+        old is Map ? old['v'] : old,
+        note: old is Map ? old['note'] as String? : null,
+      );
+    }
+    return r;
+  }
+
   /// 없는 칸만 [other]에서 채워요 (이쪽이 먼저)
   Fixes fillFrom(Fixes other) => Fixes(Map.unmodifiable({...other.cells, ...cells}));
 

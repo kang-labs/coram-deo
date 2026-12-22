@@ -98,7 +98,9 @@ final shownRecordProvider = Provider<CourseRecord>(
 
 /// 반을 바꿀 때: 떠나는 반 기록이 비어 있으면(잘못 고른 반) 그 반 출석부에서 내 이름을 빼요. 실패해도 괜찮아요.
 Future<void> leaveCourseIfEmpty(Ref ref, String cid) async {
-  if (!_firebaseReady || !ref.read(localStoreProvider).record(cid).isEmpty) return;
+  final store = ref.read(localStoreProvider);
+  // 양육국이 대신 채워 준 칸이 있으면 빈 기록이 아니에요
+  if (!_firebaseReady || !store.record(cid).isEmpty || !store.fixes(cid).isEmpty) return;
   try {
     final uid = await ref.read(memberUidProvider.future);
     if (uid == null) return;

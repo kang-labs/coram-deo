@@ -106,17 +106,32 @@ async function accessToken(env) {
   return access.token;
 }
 
-/** 폰 알림 한 번. [to]는 {topic} 또는 {condition} */
-async function push(env, to, title, body, data) {
+/** 폰 알림 한 번. [to]는 {topic} 또는 {condition}. [tag]가 같은 알림은 폰에 하나만 남아요. */
+async function push(env, to, title, body, data, tag) {
   const r = await fetch(`https://fcm.googleapis.com/v1/projects/${PROJECT}/messages:send`, {
     method: 'POST',
     headers: { authorization: `Bearer ${await accessToken(env)}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ message: { ...to, notification: { title, body }, data, android: { priority: 'high' } } }),
+    body: JSON.stringify({
+      message: {
+        ...to,
+        notification: { title, body },
+        data,
+        android: { priority: 'high', ...(tag && { notification: { tag } }) },
+        ...(tag && { webpush: { notification: { tag } } }),
+      },
+    }),
   });
   if (!r.ok) throw new Fail(502, `알림을 못 보냄 ${r.status}`);
 }
 
 const fresh = (at) => Math.abs(Date.now() - Date.parse(at)) < FRESH;
+
+/** 받는 주제들을 조건으로. 조건 하나에 다섯 개까지 묶을 수 있어요(여러 주제를 받는 폰에도 한 번만 가요). */
+function anyOf(topics) {
+  const out = [];
+  for (let i = 0; i < topics.length; i += 5) out.push(topics.slice(i, i + 5).map((t) => `'${t}' in topics`).join(' || '));
+  return out;
+}
 
 /** 공지: 양육국인지 확인하고, 방금 올린 공지만 */
 async function send(env, token, { id }) {
@@ -127,7 +142,8 @@ async function send(env, token, { id }) {
   const n = await readDoc(token, `/notices/${id}`);
   if (!fresh(n.at)) throw new Fail(409, '오래된 공지');
   const topics = n.courseIds.length ? n.courseIds.filter(isId).map((c) => `course_${c}`) : ['all'];
-  await Promise.all(topics.map((topic) => push(env, { topic }, n.title, n.body, { type: 'notice', id })));
+  const data = { type: 'notice', id };
+  await Promise.all(anyOf(topics).map((condition) => push(env, { condition }, n.title, n.body, data)));
 }
 
 /** 웹(아이폰)은 받을 주제를 스스로 못 골라서 대신 넣고 빼 줘요 */
@@ -161,7 +177,7 @@ async function feedback(env, token, { id }) {
   if (!isId(id)) throw new Fail(400, '피드백 id');
   const f = await readDoc(token, `/feedback/${id}`);
   if (f.uid !== uidOf(token) || !fresh(f.at)) throw new Fail(409, '방금 보낸 내 피드백이 아니에요');
-  await push(env, { topic: 'admin' }, '새 피드백이 왔어요', '관리 > 받은 피드백에서 볼 수 있어요', { type: 'feedback' });
+  await push(env, { topic: 'admin' }, '새 피드백이 왔어요', '관리 > 받은 피드백에서 볼 수 있어요', { type: 'feedback' }, 'feedback');
 }
 
 /** 이름 비교용: 앱의 normalizeName과 같게 */
@@ -227,18 +243,10 @@ async function remind(env, token, { course: cid, week }) {
   });
   if (!saved.ok) throw new Fail(429, '1시간 안에 이미 보냈어요');
 
-  // 조건 하나에 주제를 다섯 개까지 묶을 수 있어요
-  const groups = [];
-  for (let i = 0; i < to.length; i += 5) groups.push(to.slice(i, i + 5));
+  const data = { type: 'remind', course: cid, week: String(week) };
   await Promise.all(
-    groups.map((g) =>
-      push(
-        env,
-        { condition: g.map((uid) => `'user_${uid}' in topics`).join(' || ') },
-        course.name,
-        `${week}주차 출석을 등록해 주세요`,
-        { type: 'remind', course: cid, week: String(week) },
-      ),
+    anyOf(to.map((uid) => `user_${uid}`)).map((condition) =>
+      push(env, { condition }, course.name, `${week}주차 출석을 등록해 주세요`, data),
     ),
   );
 }

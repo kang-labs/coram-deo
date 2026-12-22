@@ -7,6 +7,7 @@ self.addEventListener('push', (e) => {
       body: n.body,
       icon: new URL('icons/Icon-192.png', self.location).href,
       data: m.data ?? {},
+      tag: n.tag ?? '',
     }),
   );
 });

@@ -28,3 +28,10 @@ Future<void> requestPersistentStorage() async {
     if (!(await storage.persisted().toDart).toDart) await storage.persist().toDart;
   } catch (_) {}
 }
+
+/// 주소에 붙은 알림 내용을 지워요 (새로 고침 때 같은 알림이 또 열리지 않게)
+void clearUrlQuery() {
+  // 방문 기록 상태(state)는 Flutter의 뒤로 가기가 써서 그대로 둬요
+  final history = web.window.history;
+  history.replaceState(history.state, '', web.window.location.pathname);
+}

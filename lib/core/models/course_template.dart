@@ -52,9 +52,15 @@ class CourseTemplate {
   }
 
   /// 반의 칸에서 빼는 점수. 이름이 아니라 id로 틀에서 찾고, 그 반에만 있는 칸은 반에 적은 값을 써요.
-  Map<String, int> minusOf(String itemId, PartDef part) {
+  Map<String, int> minusOf(String itemId, PartDef part) =>
+      covers(itemId, part) ? _find(itemId, part.id)!.minus : part.minus;
+
+  /// 틀의 배점을 쓰는 칸인지. 종류가 달라 배점 모양이 다르면(출석 ↔ 요일 등) 반에서 따로 정해요.
+  bool covers(String itemId, PartDef part) {
+    // mark와 ox는 둘 다 '안 했을 때 x점'이라 같이 써요
+    PartType shape(PartType t) => t == PartType.ox ? PartType.mark : t;
     final own = _find(itemId, part.id);
-    return own != null && own.type == part.type ? own.minus : part.minus;
+    return own != null && shape(own.type) == shape(part.type);
   }
 
   /// 항목이 하나도 없으면(모양이 다르면) null

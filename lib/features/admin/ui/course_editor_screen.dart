@@ -759,9 +759,9 @@ class _ItemsSectionState extends ConsumerState<_ItemsSection> with AutomaticKeep
               partTitle(i, p),
               current(i, p) != null,
               (on) => _toggle(known, i, p, on, template.has(i.id, p.id)),
-              note: template.has(i.id, p.id) || p.type.isScore
+              note: template.covers(i.id, p) || p.type.isScore
                   ? null
-                  : '이 반에만 있는 항목, ${minusLabel((current(i, p) ?? i).parts.firstWhere((q) => q.id == p.id))}',
+                  : '${template.has(i.id, p.id) ? '틀과 종류가 다른 칸' : '이 반에만 있는 항목'}, ${minusLabel((current(i, p) ?? i).parts.firstWhere((q) => q.id == p.id))}',
               onNote: () => _setMinus(i, (current(i, p) ?? i).parts.firstWhere((q) => q.id == p.id)),
             ),
     ];

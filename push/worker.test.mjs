@@ -62,11 +62,11 @@ test('공지: 양육국이면 전체로, 반을 골랐으면 반마다', async (
   answers['GET /notices/n1'] = notice();
   assert.equal(await call('/send', { id: 'n1' }), 204);
   assert.deepEqual(sent()[0].data, { type: 'notice', id: 'n1' });
-  assert.equal(sent()[0].topic, 'all');
+  assert.equal(sent()[0].condition, "'all' in topics");
   answers['GET /notices/n1'] = notice({ courseIds: ['a', 'b'] });
   calls = [];
   assert.equal(await call('/send', { id: 'n1' }), 204);
-  assert.deepEqual(sent().map((m) => m.topic), ['course_a', 'course_b']);
+  assert.deepEqual(sent().map((m) => m.condition), ["'course_a' in topics || 'course_b' in topics"]);
 });
 
 test('공지: 양육국이 아니거나, 오래됐거나, 로그인이 없으면 안 보냄', async () => {

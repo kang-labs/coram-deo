@@ -50,7 +50,10 @@ class _StaffTabState extends ConsumerState<StaffTab> {
   /// 탭을 처음 열기 전에는 서버를 읽지 않아요 (하단 탭은 모두 미리 만들어져요)
   bool _opened = false;
 
-  Future<void> _refresh() => ref.refresh(classBooksProvider.future);
+  Future<void> _refresh() {
+    ref.invalidate(templatesProvider);
+    return ref.refresh(classBooksProvider.future);
+  }
 
   void _open(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 

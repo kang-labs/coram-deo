@@ -103,7 +103,8 @@ class _NoticesTabState extends ConsumerState<NoticesTab> {
   void initState() {
     super.initState();
     if (PushService.available) {
-      ref.read(pushServiceProvider).isOn().then((on) {
+      // 아이폰 사파리 탭은 알림 기능이 아예 없어 실패해요. 꺼진 것으로 보고 켜는 방법을 안내해요.
+      ref.read(pushServiceProvider).isOn().catchError((_) => false).then((on) {
         if (mounted) setState(() => _pushOn = on);
       });
     }

@@ -11,7 +11,6 @@ import '../../../core/models/course.dart';
 import '../../course/logic/course_providers.dart';
 import '../../course/ui/course_picker_screen.dart' show CourseGroupHeader, groupCourses;
 import '../../staff/logic/class_book.dart';
-import '../../staff/ui/save_with_notice.dart';
 import '../data/roster_repository.dart';
 import '../logic/roster_providers.dart';
 import 'member_sheet.dart';
@@ -156,15 +155,19 @@ class _SamePersonCard extends ConsumerWidget {
     final ok = await showConfirmDialog(
       context,
       title: '${member.name} 님 기록을 이을까요?',
-      body: '예전 폰 기록을 새 폰의 빈 칸에 넣고, 예전 이름은 출석부에서 지워요. 되돌릴 수 없어요.',
+      body: '예전 폰 기록을 새 폰의 빈 칸에 넣고, 예전 이름은 출석부에서 지워요. 반장·총무였다면 그 역할도 새 폰으로 넘어가요. 되돌릴 수 없어요.',
       ok: '같은 사람',
     );
     if (!ok || !context.mounted) return;
-    await saveWithNotice(
-      context,
-      ref.read(adminRosterRepositoryProvider).giveBack(course.id, member, member.older),
-      '${member.name} 님 기록을 이었어요. 새 폰에서 앱을 열면 보여요.',
-    );
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(adminRosterRepositoryProvider).giveBack(course.id, member, member.older);
+      messenger.showSnackBar(SnackBar(content: Text('${member.name} 님 기록을 이었어요. 새 폰에서 앱을 열면 보여요.')));
+    } catch (e) {
+      // 서버에서 먼저 읽어야 해서 인터넷 없이는 못 해요
+      debugPrint('기록 잇기 실패: $e');
+      messenger.showSnackBar(const SnackBar(content: Text('잇지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.')));
+    }
     container.invalidate(adminUsersProvider);
     container.invalidate(classBooksProvider);
   }

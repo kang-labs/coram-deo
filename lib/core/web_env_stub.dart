@@ -5,3 +5,5 @@ bool get isBrowserTab => false;
 bool get isAppleDevice => false;
 
 Future<void> requestPersistentStorage() async {}
+
+void clearUrlQuery() {}

@@ -45,6 +45,13 @@ class ScoreRepository {
         ),
   };
 
+  /// 같은 사람의 바꾼 총점(문서의 weeks)을 주마다 합쳐요. 같은 주면 앞의 것이 먼저예요.
+  static Map<String, Object?> mergeWeeks(List<Object?> docs) => {
+    for (final d in docs.reversed)
+      if (d is Map)
+        for (final e in d.entries) '${e.key}': e.value,
+  };
+
   Stream<Map<String, Map<int, ScoreChange>>> watchChanges(String cid) => _sub(cid, 'scores').snapshots().map(_changes);
 
   Stream<Map<int, Review>> watchReviews(String cid) => _sub(cid, 'reviews').snapshots().map(_reviews);

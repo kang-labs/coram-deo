@@ -8,6 +8,7 @@ import '../../roster/data/roster_repository.dart';
 import '../../roster/logic/roster_providers.dart';
 import '../../score/data/score_repository.dart';
 import '../../score/logic/score_math.dart';
+import 'staff_providers.dart';
 
 /// 반 하나의 점수 자료 (양육국만 읽어요): 과정 틀, 사람별로 바꾼 주 총점, 주차별 검토
 typedef ClassScores = ({CourseTemplate template, Map<String, Map<int, ScoreChange>> changes, Map<int, Review> reviews});
@@ -42,9 +43,11 @@ extension ClassBookScore on ClassBook {
 final scoreRepositoryProvider = Provider<ScoreRepository>((ref) => ScoreRepository(ref.watch(adminFirestoreProvider)));
 
 /// 저장한 과정 틀 (과정 id → 틀)
-final templatesProvider = StreamProvider<Map<String, CourseTemplate>>(
-  (ref) => ref.watch(scoreRepositoryProvider).watchTemplates(),
-);
+final templatesProvider = StreamProvider<Map<String, CourseTemplate>>((ref) {
+  // 로그아웃하면 구독이 끊겨서, 다시 로그인할 때 새로 받아요
+  ref.watch(isManagerProvider);
+  return ref.watch(scoreRepositoryProvider).watchTemplates();
+});
 
 /// 지금 학기 모든 반. 실시간 구독 대신 열 때와 당길 때만 읽어요(무료 사용량).
 final classBooksProvider = FutureProvider.autoDispose<List<ClassBook>>((ref) async {

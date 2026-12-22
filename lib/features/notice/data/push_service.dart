@@ -62,16 +62,14 @@ class PushService {
     if (!await isOn()) return;
     final want = pushTopics(courseId, user.uid, admin: admin != null);
     var have = (_prefs.getStringList(_topicsKey) ?? const []).toSet();
-    String? token;
-    if (kIsWeb) {
-      // 웹은 주제를 스스로 못 골라서 알림 서버가 대신 해 줘요
-      token = await _fcm.getToken(vapidKey: webPushKey);
-      if (token == null) return;
-      if (token != _prefs.getString(_tokenKey)) have = {};
-    }
+    final token = await _fcm.getToken(vapidKey: kIsWeb ? webPushKey : null);
+    if (token == null) return;
+    // 새 폰으로 옮겨 오면(백업 복원) 설정은 남아도 주제는 처음부터 다시 받아야 해요
+    if (token != _prefs.getString(_tokenKey)) have = {};
     final add = want.difference(have), remove = have.difference(want);
     if (add.isEmpty && remove.isEmpty) return;
-    if (token != null) {
+    if (kIsWeb) {
+      // 웹은 주제를 스스로 못 골라서 알림 서버가 대신 해 줘요
       // 피드백 주제는 관리자 로그인으로만 넣어 줘요
       if (admin != null && add.remove(adminTopic)) {
         await _call('topics', admin, {
@@ -85,13 +83,13 @@ class PushService {
         'add': [...add],
         'remove': [...remove],
       });
-      await _prefs.setString(_tokenKey, token);
     } else {
       await Future.wait([
         for (final t in add) _fcm.subscribeToTopic(t),
         for (final t in remove) _fcm.unsubscribeFromTopic(t),
       ]);
     }
+    await _prefs.setString(_tokenKey, token);
     await _prefs.setStringList(_topicsKey, [...want]);
   }
 

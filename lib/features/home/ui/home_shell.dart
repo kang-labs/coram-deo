@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/dialogs.dart';
 import '../../../app/widgets.dart';
 import '../../../core/firebase_providers.dart';
+import '../../../core/web_env.dart';
 import '../../../core/models/course.dart';
 import '../../admin/logic/admin_providers.dart';
 import '../../course/logic/course_providers.dart';
@@ -81,7 +82,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         if (m != null) _openPush(m.data);
       });
       // 웹은 알림을 누르면 주소에 내용이 붙어서 열려요 (web/firebase-messaging-sw.js)
-      if (kIsWeb) WidgetsBinding.instance.addPostFrameCallback((_) => _openPush(Uri.base.queryParameters));
+      if (kIsWeb) {
+        final data = Uri.base.queryParameters;
+        clearUrlQuery();
+        WidgetsBinding.instance.addPostFrameCallback((_) => _openPush(data));
+      }
     }
   }
 
@@ -112,6 +117,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       case {'type': 'remind', 'course': final String course, 'week': final String week}:
         if (course != ref.read(selectedCourseIdProvider)) return;
         void open() {
+          // 위에 열린 화면을 닫고 보여 줘요. 저장 안 한 편집 화면은 그대로 둬요.
+          Navigator.of(context).popUntil((r) => r.isFirst || r.popDisposition == RoutePopDisposition.doNotPop);
           ref.read(pickedWeekProvider.notifier).state = (int.tryParse(week) ?? 1) - 1;
           tab.state = HomeTab.week;
         }

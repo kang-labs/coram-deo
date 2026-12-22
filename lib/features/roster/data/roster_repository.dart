@@ -9,6 +9,7 @@ import '../../../core/device_kind.dart';
 import '../../../core/models/course.dart';
 import '../../record/data/course_record.dart';
 import '../../record/data/fixes.dart';
+import '../../score/data/score_repository.dart';
 
 /// 반 사람 한 명의 출석부 (서버 `courses/{반}/members/{익명 uid}`)
 @immutable
@@ -268,16 +269,20 @@ class RosterRepository {
   }
 
   /// 양육국: 고친 칸 되돌리기 (원본을 고치기 전 값으로, 본인이 다시 바꿀 수 있어요)
-  Future<void> clearFix(String cid, Member m, CellRef cell) =>
-      (_db.batch()
-            ..update(_fixes(cid).doc(m.uid), {
-              'cells.${cell.$1}.${cell.$2}.${cell.$3}': FieldValue.delete(),
-              'updatedAt': FieldValue.serverTimestamp(),
-            })
-            ..update(_course(cid).collection('members').doc(m.uid), {
-              _recordCell(cell): m.fixes.at(cell.$1, cell.$2, cell.$3)?.old ?? FieldValue.delete(),
-            }))
-          .commit();
+  Future<void> clearFix(String cid, Member m, CellRef cell) {
+    final batch = _db.batch()
+      ..update(_fixes(cid).doc(m.uid), {
+        'cells.${cell.$1}.${cell.$2}.${cell.$3}': FieldValue.delete(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    // 고친 뒤 옛 버전 앱이 새 값을 올렸으면 그 값을 그대로 둬요
+    if (m.fixes.stillFixed(m.record, cell)) {
+      batch.update(_course(cid).collection('members').doc(m.uid), {
+        _recordCell(cell): m.fixes.at(cell.$1, cell.$2, cell.$3)?.old ?? FieldValue.delete(),
+      });
+    }
+    return batch.commit();
+  }
 
   /// 서버 필드 길 (id에는 점이 없어요: course_defaults의 newItemId)
   static String _recordCell(CellRef cell) => 'record.${cell.$1}.${cell.$2}.${cell.$3}';
@@ -307,8 +312,8 @@ class RosterRepository {
       if (!fixes.isEmpty) {
         batch.set(_fixes(to.cid).doc(to.uid), {'cells': fixes.toMap(), 'updatedAt': FieldValue.serverTimestamp()});
       }
-      final score = scoreDocs.where((d) => d.exists).firstOrNull;
-      if (score != null) batch.set(scores(to.cid).doc(to.uid), score.data()!);
+      final weeks = ScoreRepository.mergeWeeks([for (final d in scoreDocs) d.data()?['weeks']]);
+      if (weeks.isNotEmpty) batch.set(scores(to.cid).doc(to.uid), {'weeks': weeks});
     }
     for (final u in uids) {
       batch
@@ -373,7 +378,8 @@ class RosterRepository {
     assert(from.every((o) => o.uid != to.uid));
     var merged = CourseRecord.empty;
     for (final o in from) {
-      merged = merged.fillFrom(o.record);
+      // 폰에는 본인이 적은 값을 돌려줘요. 고친 값은 fixes로 따로 옮겨져서, 나중에 되돌려도 맞아요.
+      merged = merged.fillFrom(o.fixes.undo(o.record));
     }
     merged = merged.fillFrom(_boxRecord(await _restore(cid, to.uid).get(const GetOptions(source: Source.server))));
     final batch = _db.batch();
@@ -381,6 +387,10 @@ class RosterRepository {
       'record': jsonDecode(merged.toJson()),
       'fromName': {for (final o in from) o.name}.join(', '),
       'at': FieldValue.serverTimestamp(),
+    });
+    // 새 폰이 앱을 열기 전에도 출석부에 바로 보이게 원본에도 채워요
+    batch.update(_course(cid).collection('members').doc(to.uid), {
+      'record': jsonDecode(to.record.fillFrom(merged).toJson()),
     });
     for (final o in from) {
       batch.delete(_course(cid).collection('members').doc(o.uid));
@@ -419,7 +429,7 @@ class RosterRepository {
     final home = phoneCid ?? from.id;
     var carried = _boxRecord(await _move(home, m.uid).get(const GetOptions(source: Source.server)));
     for (final o in m.older) {
-      carried = carried.fillFrom(o.record);
+      carried = carried.fillFrom(o.fixes.undo(o.record));
     }
     final batch = _db.batch();
     if (to.id == home) {

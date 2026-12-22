@@ -122,7 +122,7 @@ class _ScoreDialogState extends ConsumerState<_ScoreDialog> {
             MutedText('마지막으로 바꾼 사람: ${change.by}', textAlign: TextAlign.center, style: small),
           const SizedBox(height: 16),
           FilledButton(
-            onPressed: _busy
+            onPressed: _busy || _minus.text.isEmpty
                 ? null
                 : () => _save((
                     score: -_value,

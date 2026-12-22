@@ -151,6 +151,48 @@ void main() {
     expect(allKnownItems(withoutPart(_t.classItems, 'qt', 'main'), _t.classItems), hasLength(_t.items.length));
   });
 
+  test('합칠 때: 바꾼 총점은 주마다 합치고 앞이 먼저, 빈 문서여도 뒤의 것을 잃지 않음', () {
+    expect(
+      ScoreRepository.mergeWeeks([
+        {'5': 'new', '1': 'new'},
+        null,
+        {'1': 'old', '2': 'old'},
+      ]),
+      {'5': 'new', '1': 'new', '2': 'old'},
+    );
+    expect(
+      ScoreRepository.mergeWeeks([
+        <String, Object>{},
+        {'1': 'old'},
+      ]),
+      {'1': 'old'},
+    );
+  });
+
+  test('고친 칸을 본인 값으로 되돌리기: 사유까지, 본인이 새로 적은 값은 그대로', () {
+    const cell = (2, 'attend', 'att');
+    const fixes = Fixes({
+      cell: (value: 'o', by: '', at: 0, old: {'v': 'x', 'note': '감기'}),
+      (2, 'qt', 'main'): (value: 0, by: '', at: 0, old: 3),
+    });
+    final fixed = CourseRecord.empty.withValue(2, 'attend', 'att', 'o');
+    final back = fixes.undo(fixed);
+    expect(back.entry(2, 'attend', 'att'), (value: 'x', note: '감기'));
+    expect(back.value(2, 'qt', 'main'), 3);
+    expect(fixes.stillFixed(fixed, cell), isTrue);
+    expect(fixes.undo(fixed.withValue(2, 'attend', 'att', 'late')).value(2, 'attend', 'att'), 'late');
+  });
+
+  test('반 칸의 종류가 틀과 달라도 모양이 같으면(mark, ox) 틀 배점, 다르면 반에서 정한 배점', () {
+    final own = _t.items.firstWhere((i) => i.id == 'attend').parts.firstWhere((p) => p.type == PartType.mark);
+    final minus = _t.minusOf('attend', own);
+    expect(minus, isNotEmpty);
+    expect(_t.minusOf('attend', own.copyWith(type: PartType.ox, minus: const {})), minus);
+    final days = own.copyWith(type: PartType.days, minus: const {'x': 2, 'goal': 3});
+    expect(_t.covers('attend', days), isFalse);
+    expect(_t.minusOf('attend', days), {'x': 2, 'goal': 3});
+  });
+
   test('알림 주제: 전체, 내 반, 나. 관리자만 피드백', () {
     expect(pushTopics('a', 'u1'), {'all', 'course_a', 'user_u1'});
     expect(pushTopics(null, 'u1', admin: true), {'all', 'user_u1', 'admin'});
