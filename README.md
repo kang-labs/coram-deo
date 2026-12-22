@@ -5,7 +5,7 @@
 [![iPhone](https://img.shields.io/badge/iPhone-웹앱-2F3E5C.svg)](https://coram-deo-biblekang.web.app)
 
 교회 훈련 과정 12주 체크표 '하나님앞에서'를 폰으로 쓰는 안드로이드 앱이에요.
-내 반을 고르면 주마다 체크할 항목이 나오고, 기록은 내 폰에 저장되고, 그 반 반장·총무와 관리자가 출석부로 볼 수 있어요. 회원가입이나 구글 계정은 필요 없어요.
+내 반을 고르면 주마다 체크할 항목이 나오고, 기록은 내 폰에 저장되고, 그 반 반장·총무와 양육국이 출석부로 볼 수 있어요. 훈련생은 회원가입이나 구글 계정이 필요 없고, 양육국만 구글 계정으로 로그인해요.
 
 ## 📱 다운로드
 
@@ -107,8 +107,14 @@ python tool/dev/seed.py --only jedae2        # 한 반만
 firebase deploy --only firestore:rules      # .firebaserc 기본 프로젝트 = coram-deo-biblekang
 ```
 
-- `courses`: 누구나 읽기, 쓰기는 관리자 이메일(구글 로그인, 이메일 확인됨)만.
+- `courses`: 누구나 읽기, 쓰기는 관리자(구글 로그인)와 등록된 양육국만.
 - 관리자 목록은 두 곳에 있어요: `firestore.rules`의 `isAdmin()`과 `lib/core/admin.dart`. 함께 고쳐요.
+- 규칙 시험: `firebase emulators:exec --only firestore "python tool/dev/rules_test.py"`
+- **숫자 비밀번호 로그인을 막는 규칙이에요.** 관리자 폰을 먼저 새 앱으로 바꾼 뒤 올려요.
+
+## 폰 알림 서버
+
+공지·출석 등록 알림·피드백 알림은 `push/`의 작은 서버가 보내요. 준비 순서는 [push/README.md](push/README.md).
 
 ## 관리자 구글 로그인 준비 (한 번)
 

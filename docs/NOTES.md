@@ -10,9 +10,10 @@
 - `lib/features/week/logic/week_math.dart`: 주차 계산(순수 Dart). `week_providers.dart`: `todayProvider`(앱 다시 열 때 갱신), `pickedWeekProvider`(고른 주, null = 오늘 주), `shownWeekIndexProvider`.
 - `lib/features/record/`: 폰 기록. `data/course_record.dart`(JSON), `data/local_store.dart`(prefs 키), `logic/record_providers.dart`(고른 반·내 이름·기록), `logic/part_display.dart`(표 글자·합계), `ui/part_inputs.dart`(항목 카드 + 칸 종류별 공통 입력).
 - `lib/features/course/`: Firestore `courses` 저장소·provider, 반 고르기 화면/시트.
-- `lib/features/home/ui/home_shell.dart`: 하단 탭 4개(`HomeTab` → `_tabs` 표 하나로 정의).
-- `lib/features/{week,table,schedule,settings}/ui/`: 네 탭. `schedule/ui/week_details.dart`는 이번 주 카드와 일정표가 같이 씀.
-- `lib/features/admin/`: 구글 로그인, 반 목록, 반 편집.
+- `lib/features/home/ui/home_shell.dart`: 하단 탭 이번 주·내 기록·공지(+ 양육국 로그인하면 양육국). 설정은 오른쪽 위 톱니. 알림을 눌러 열기도 여기(`_openPush`).
+- 양육국 기능 폴더: `staff/`(탭·로그인·등록), `score/`(감점 계산·과정 틀·총점 창), `notice/`, `feedback/`, `export/`(엑셀), 알림 서버는 저장소 맨 위 `push/`. 자세히는 아래 '양육국 관리'.
+- `lib/features/{week,table,schedule,settings}/ui/`: 이번 주, 체크표, 일정표(둘은 `home/ui/record_tab.dart`가 '내 기록'으로 묶음), 설정 화면. `schedule/ui/week_details.dart`는 이번 주 카드와 일정표가 같이 씀.
+- `lib/features/admin/`: 반과 학기(반 목록), 반 편집.
 - `lib/app/`: 테마(성경가계부에서 가져와 줄임), 공통 위젯, `showAppSheet`, 대화상자.
 
 ## 주차 계산
@@ -36,14 +37,14 @@
 - 이번 주: ◀ N주차 · 날짜 범위 ▶, 오늘 주가 아니면 '이번 주로'. 일정 카드(교재·훈련 내용·암송구절·나눔, 휴강 배지). 항목 카드: 칸이 하나면 항목 이름을 제목으로, 여러 칸이면 항목 이름 아래 칸마다 한 줄.
 - 요일 칸: 요일 + M/d, 높이 58, 오늘 굵은 테두리, 미래는 흐리고 못 누름, 옆에 합계(성경 5/7, 새벽 2/7).
 - 체크표: 첫 열(주차) 고정, 나머지 가로 스크롤. 여러 칸 항목은 머리를 두 줄(항목 이름 / 칸 이름). 이번 주 줄 강조, 휴강 주 흐리게. 줄을 누르면 그 주 '이번 주'로.
-  - 표 글자: ○/지/X, days = 한 날 수(0이면 빈칸).
+  - 표 표시: 고리(했어요)·시계(지각)·엑스(안 했어요) 아이콘, days = 한 날 수(0이면 빈칸).
 - 일정표: 주차 + 추가 줄(개강·졸업예배)을 날짜순으로. 주차를 누르면 그 주로.
-- 설정: 반 바꾸기(시트), 내 이름(앱바에 기수·학기 · 이름으로 표시), 기록요령, 테마(5가지, 기본 블러썸), 관리자 모드.
+- 설정: 반 바꾸기(시트), 내 이름(앱바에 기수·학기 · 이름으로 표시), 기록요령, 테마, 피드백 보내기, 양육국 로그인.
 - 앱바: 반 이름 + '기수·학기 · 내 이름'(모든 탭 공통).
 
-## 관리자 모드
+## 반과 학기 (양육국 > 관리)
 
-- `adminEmails`(`lib/core/admin.dart`) + 이메일 확인됨일 때만 반 목록. 규칙도 같은 조건.
+- 양육국(`staff/{uid}`)과 관리자(`adminEmails`)가 씀. 규칙도 같은 조건(`isManager()`).
 - 반 목록: 추가(기본 항목·기록요령, 숨김으로 시작), 새 학기로 복사(새 id, 숨김, 학기 글에 '(새 학기)'), 숨기기/보이기, 삭제(확인).
 - 반 편집(탭 4개, 저장을 눌러야 서버에 올라감, 안 저장하고 나가면 확인):
   - 기본 정보: 이름, 기수·학기, 요일, 시간, 순서, 보이기.
@@ -138,6 +139,8 @@
 
 ## 반장·총무 출석부, 관리자 숫자 비밀번호, 표 가로 보기 (2026-10-25)
 
+> 숫자 비밀번호와 `set_admin_pin.py`는 2026-12-22에 없앴어요(구글 로그인만). 아래 비밀번호 이야기는 지난 기록이에요. 출석부 탭은 '내 기록 > 우리 반'으로 옮겼어요.
+
 - 처음 실행: `RootGate` → 이름이 비면 `NameScreen`(본명, 같은 이름은 A·B·C). 설정 이름은 빈 값 불가.
 - 기록 올리기: 기본 Firebase 앱 익명 로그인(`memberAuthProvider`, `memberUidProvider`) → `courses/{반}/members/{uid}` {name, record, updatedAt}. `memberSyncProvider`(HomeShell watch): 3초 디바운스, prefs `sent.{반}`과 같으면 안 올림. Firebase 없으면(테스트) 건너뜀.
 - 관리자: 두 번째 Firebase 앱 `admin`(main에서 초기화)에서 이메일/비밀번호 = bible4217@gmail.com + 숫자 6자리. 비밀번호는 PC에서 `python tool/dev/set_admin_pin.py`(사용자가 직접 입력, owner 토큰으로 accounts:update, emailVerified true). 구글 로그인은 '비밀번호를 잊었어요'로 작게. 관리자 쓰기는 `adminCourseRepositoryProvider`·`adminRosterRepositoryProvider`.
@@ -184,3 +187,20 @@
 - 새 칸 종류 `PartType.score`('점수 (+숫자)', 값 = int 1~999, 0·빈칸 = 없음). `isDaily`는 이제 `this == days`(예전엔 choices 비었는지라 score와 겹침), `isScore`.
 - 입력 `_ScoreInput`(part_inputs): 버튼 '점수 적기' / '+10' → 숫자 창(3자리, 비우면 지움), 주 시작 전엔 막힘. 표·출석부(`RecordCellView`, FittedBox)·주별 보기(`BigValue`)는 `scoreText` = '+n'. 점수 칸에 예전 ○/X/· 문자열이 있으면 그 기호로 보여 줌(`onlyFor`도 남김).
 - 기본 항목 task = score(dotReason 없앰), seed.py 같이. 서버 8개 반은 `python tool/dev/task_to_score.py`로 바꿈(items만, updateTime 조건). 옛 앱은 모르는 종류를 mark로 읽어 ○/X/·로 보임, 숫자 값은 빈칸.
+
+## 양육국 관리 (2026-12-22)
+
+설계와 이유: `docs/superpowers/specs/2026-12-22-nurture-team-design.md`('바뀐 결정' 절이 우선).
+
+- 권한: 관리자(`adminEmails`) = 전부 + 받은 피드백. 양육국장 = 양육국 등록까지. 양육국원 = 등록만 빼고 전부. 구글 로그인은 두 번째 Firebase 앱 `admin`에서만 하고, 본인 체크 기록은 훈련생처럼 기본 앱의 익명 uid로 올라가요.
+- 기록 고치기: 고친 값은 `members`(원본)에 쓰고, 누가·언제·고치기 전 값은 `fixes/{uid}`에 같이 둬요. `shownRecordProvider`가 폰 기록 위에 고친 칸을 겹치므로 옛 앱이 통째로 올려도 고친 값이 보여요. 고친 칸은 본인이 못 바꿔요.
+- 점수(`score/logic/score_math.dart`): 다 하면 0, 안 하면 감점, 한 주 최대 −10. **그 반 `items`에 있는 칸만** 계산해요. 배점은 과정 틀(`programs/{과정}`)에서 항목·칸 id로 찾고, 틀에 없는 칸은 그 반에 둔 배점(없으면 0). 휴강·시작 전 주는 0, 이번 주의 안 적은 칸은 아직 안 빼고, 지난 주의 안 적은 칸은 빼요. 강사 특별과제는 자른 뒤 더해요.
+- 총점 바꾸기: `scores/{uid}.weeks.{주차}` {score, by, at}. 있으면 계산값 대신 써요. 총점·누적 열은 이름 바로 옆. 반장·총무 화면에는 점수가 없어요.
+- 검토: `reviews/{주차}`에 그때의 사람별 점수를 두고, 지금 계산과 다르면 '검토 뒤 바뀜'.
+- 항목 스위치(반 편집 > 체크 항목): 끄면 `items`에서만 빠지고 기록은 남아요. 행복모임은 '행복모임'과 '행복모임 인도' 중 하나(같은 id `happy`).
+- 새 폰 이어 주기: 사용자 관리의 '같은 사람인가요?'. 자동으로 잇지 않아요.
+- 공지: 제목 20자, 내용 100자, 네 줄까지(앱과 규칙이 같음). 폰 알림은 `push/`(준비는 `push/README.md`). `lib/core/push_config.dart`가 비어 있으면 알림 단추가 꺼져 있고 공지는 앱 안에서만 보여요.
+- 엑셀: `export/data/roster_excel.dart`. 한 반은 요약 + 주마다 시트, 전체는 반마다 시트.
+- 규칙 시험 148개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
+- 실제 서버 없이 보기: 에뮬레이터를 켜고 `python tool/dev/emu_setup.py`, 앱은 `--dart-define=USE_FIREBASE_EMULATOR=true`. 포트가 겹치면 환경 변수·dart-define `FIRESTORE_PORT`, `AUTH_PORT`.
+- 출시 순서: 양육국·관리자 폰부터 새 앱 → 규칙 배포 → 국장 등록. 새 규칙은 숫자 비밀번호 로그인을 거절해요.

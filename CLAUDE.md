@@ -8,9 +8,10 @@
 
 ## 핵심
 
-- 반·일정표·체크 항목·기록요령 = Firestore `courses/{id}` (누구나 읽기, 관리자만 쓰기). 개인 체크 기록 = 폰에만(`shared_preferences`), 로그인 없음. 로그인은 관리자 모드만.
+- 반·일정표·체크 항목·기록요령 = Firestore `courses/{id}` (누구나 읽기, 양육국·관리자만 쓰기). 개인 체크 기록 = 폰(`shared_preferences`) + 서버 `members/{익명 uid}`. 훈련생은 로그인 없음, 구글 로그인은 양육국·관리자만.
+- 점수는 감점제이고 그 반 `items`에 있는 칸만 계산한다(없는 항목을 빼면 안 됨). 자세히는 `docs/NOTES.md` '양육국 관리'.
 - 한 주 = 그 주 수업날로 끝나는 7일.
-- 체크 항목은 데이터(`items` → `parts` → `PartType` mark/attend/days/dawn) + 공통 빌더로 그린다. 항목 id는 바꾸지 않는다.
+- 체크 항목은 데이터(`items` → `parts` → `PartType`) + 공통 빌더로 그린다. 항목 id는 바꾸지 않는다.
 
 ## 코드 규칙
 
