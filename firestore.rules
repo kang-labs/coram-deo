@@ -1,15 +1,32 @@
 rules_version = '2';
 
-// 하나님앞에서: 반(courses)은 누구나 읽고, 관리자 이메일(숫자 비밀번호 또는 구글 로그인, 이메일 확인됨)만 써요.
+// 하나님앞에서: 반(courses)은 누구나 읽고, 관리자와 양육국(구글 로그인)만 써요.
 // 관리자 목록은 lib/core/admin.dart의 adminEmails와 같게 유지하세요.
 // 개인 체크 기록은 폰에 저장하고, 반장·총무·관리자가 볼 수 있게 courses/{반}/members에도 올려요(익명 로그인 uid별).
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // 숫자 비밀번호 로그인은 없앴어요. 관리자도 구글로만.
+    function isGoogle() {
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
     function isAdmin() {
-      return request.auth != null
+      return isGoogle()
         && request.auth.token.email_verified == true
         && request.auth.token.email in ['bible4217@gmail.com', 'kanglabscontact@gmail.com'];
+    }
+
+    function staffDoc() { return /databases/$(database)/documents/staff/$(request.auth.uid); }
+
+    // 양육국(국장·국원)과 관리자: 양육국 등록만 빼고 모든 관리
+    function isManager() {
+      return isAdmin() || (request.auth != null && exists(staffDoc()));
+    }
+
+    // 양육국장과 관리자: 양육국 등록까지
+    function isDirector() {
+      return isAdmin() || (request.auth != null && exists(staffDoc()) && get(staffDoc()).data.role == 'director');
     }
 
     // 가볍게 모양만 확인 (자세한 검사는 앱 편집 화면에서).
@@ -42,19 +59,76 @@ service cloud.firestore {
         && (!('updatedAt' in d) || d.updatedAt is timestamp);
     }
 
+    // 양육국 (문서 id = 구글 로그인 uid, 폰을 바꿔도 같아요). 국장만 등록하고 빼요.
+    match /staff/{uid} {
+      allow read: if isManager() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if isDirector()
+        && request.resource.data.keys().hasOnly(['name', 'email', 'role', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+        && request.resource.data.email is string && request.resource.data.email.size() <= 200
+        && request.resource.data.role in ['director', 'member'];
+      allow delete: if isDirector();
+    }
+
+    // 등록을 기다리는 사람 (구글로 로그인하면 본인이 올려요). 국장이 정하면 지워요.
+    match /staffRequests/{uid} {
+      allow read, delete: if isDirector() || (request.auth != null && request.auth.uid == uid);
+      allow create, update: if isGoogle() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name', 'email', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.at == request.time;
+    }
+
+    // 과정 틀 (문서 id = 과정): 항목과 배점, 한 주에 최대로 빼는 점수. 양육국만 봐요.
+    match /programs/{id} {
+      allow read: if isManager();
+      allow create, update: if isManager()
+        && request.resource.data.keys().hasOnly(['items', 'max', 'by', 'at'])
+        && request.resource.data.items is list && request.resource.data.items.size() > 0 && request.resource.data.items.size() <= 60
+        && request.resource.data.max is int && request.resource.data.max >= 0 && request.resource.data.max <= 99;
+    }
+
+    // 공지 (courseIds가 비면 전체). 앱 사용자(익명 로그인)는 읽기만. 팝업 한 장에 보이는 길이만 받아요.
+    match /notices/{id} {
+      allow read: if request.auth != null;
+      allow create: if isManager()
+        && request.resource.data.keys().hasOnly(['title', 'body', 'courseIds', 'by', 'at'])
+        && request.resource.data.title is string && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 20
+        && request.resource.data.body is string && request.resource.data.body.size() <= 100
+        && request.resource.data.body.split('\n').size() <= 4
+        && request.resource.data.courseIds is list && request.resource.data.courseIds.size() <= 60
+        && request.resource.data.by is string && request.resource.data.by.size() <= 40
+        && request.resource.data.at == request.time;
+      allow delete: if isManager();
+    }
+
+    // 피드백: 앱 사용자가 쓰고 관리자만 읽어요. 쓴 사람은 알림 서버가 확인할 수 있게 자기 것 하나만 읽어요.
+    match /feedback/{id} {
+      allow list, delete: if isAdmin();
+      allow get: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasOnly(['text', 'name', 'uid', 'course', 'at'])
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+        && request.resource.data.name is string && request.resource.data.name.size() <= 20
+        && request.resource.data.course is string && request.resource.data.course.size() <= 130
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.at == request.time;
+    }
+
     // 앱 설정: semester = 지금 학기 번호 (관리자가 '새 학기 시작하기'로 올려요)
     match /config/{docId} {
       allow read: if true;
       // 학기는 1씩만 올라가요(처음엔 1). 잘못 눌러 거꾸로 가거나 건너뛰지 않게.
-      allow create, update: if isAdmin() && docId == 'app'
+      allow create, update: if isManager() && docId == 'app'
         && request.resource.data.semester is int
         && request.resource.data.semester == (resource == null ? 1 : resource.data.semester + 1);
     }
 
     match /courses/{courseId} {
       allow read: if true;
-      allow create, update: if isAdmin() && validCourse(request.resource.data);
-      allow delete: if isAdmin();
+      allow create, update: if isManager() && validCourse(request.resource.data);
+      allow delete: if isManager();
 
       // 이 폰(익명 uid)이 이 반 반장·총무로 인정됐는지
       function isLeader() {
@@ -64,42 +138,83 @@ service cloud.firestore {
 
       // 예전 반장·총무 코드 (1.2.9부터 안 써요). 관리자만 읽고 지울 수 있게 남겨 둬요.
       match /private/{docId} {
-        allow read, write: if isAdmin();
+        allow read, write: if isManager();
       }
 
       // 반장·총무·양육국 인정 (문서 id = 그 폰의 익명 uid). 관리자가 출석부에서 고른 사람에게만 만들어 줘요. 셋 다 출석부 보기만.
       // 1.2.8까지 코드로 스스로 만든 문서(name, code, at)도 그대로 인정돼요. 새 학기 반에는 없어요.
       match /leaders/{uid} {
-        allow read: if isAdmin() || (request.auth != null && request.auth.uid == uid);
-        allow create, update: if isAdmin()
+        allow read: if isManager() || (request.auth != null && request.auth.uid == uid);
+        allow create, update: if isManager()
           && request.resource.data.keys().hasOnly(['name', 'role', 'at'])
           && request.resource.data.name is string && request.resource.data.name.size() > 0
           && request.resource.data.role in ['chief', 'treasurer', 'staff'];
-        allow delete: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+        allow delete: if isManager() || (request.auth != null && request.auth.uid == uid);
       }
 
       // 반 사람 한 명의 체크 기록 (문서 id = 그 폰의 익명 uid). 본인만 쓰고, 본인·반장·총무·관리자만 읽어요.
       match /members/{uid} {
-        allow read: if isAdmin() || isLeader() || (request.auth != null && request.auth.uid == uid);
+        allow read: if isManager() || isLeader() || (request.auth != null && request.auth.uid == uid);
         // 관리자: 반을 옮길 때 새 반에 사본을 바로 만들어요
-        allow create, update: if (isAdmin() || (request.auth != null && request.auth.uid == uid))
+        allow create, update: if (isManager() || (request.auth != null && request.auth.uid == uid))
           && request.resource.data.keys().hasOnly(['name', 'record', 'updatedAt', 'device'])
           // 기기 종류 (시험 운영 기간에만 앱이 올려요, 없어도 돼요)
           && (!('device' in request.resource.data) || (request.resource.data.device is string && request.resource.data.device.size() <= 10))
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 20
           && request.resource.data.record is map && request.resource.data.record.size() <= 60
-          && request.resource.data.updatedAt == request.time
+          // 양육국이 한 칸을 고칠 때는 그 폰이 마지막으로 올린 때를 그대로 둬요
+          && (request.resource.data.updatedAt == request.time
+            || (isManager() && resource != null && request.resource.data.updatedAt == resource.data.updatedAt))
           && exists(/databases/$(database)/documents/courses/$(courseId));
         // 본인: 반을 잘못 골랐다가 바꿀 때 빈 기록 지우기
-        allow delete: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+        allow delete: if isManager() || (request.auth != null && request.auth.uid == uid);
+      }
+
+      // 양육국이 고친 칸의 내역 (누가, 언제, 고치기 전 값. 문서 id = 그 사람 폰의 익명 uid). 본인·반장·총무는 읽기만.
+      // 고친 값은 members 원본에도 써요. 옛 버전 앱이 기록을 통째로 올려도 여기 값이 남아 이 칸은 안 바뀌어요.
+      match /fixes/{uid} {
+        allow read: if isManager() || isLeader() || (request.auth != null && request.auth.uid == uid);
+        allow create, update: if isManager()
+          && request.resource.data.keys().hasOnly(['cells', 'updatedAt'])
+          && request.resource.data.cells is map && request.resource.data.cells.size() <= 60;
+        allow delete: if isManager();
+      }
+
+      // 양육국이 바꾼 주 총점 (문서 id = 그 사람 폰의 익명 uid, weeks = 주차마다 {score, by, at}). 양육국만 봐요.
+      match /scores/{uid} {
+        allow read, delete: if isManager();
+        allow create, update: if isManager()
+          && request.resource.data.keys().hasOnly(['weeks'])
+          && request.resource.data.weeks is map && request.resource.data.weeks.size() <= 60;
+      }
+
+      // 출석 등록 알림을 마지막으로 보낸 때 (문서 id = 주차). 같은 주는 1시간에 한 번만.
+      match /reminds/{week} {
+        allow read: if isManager() || isLeader();
+        allow create, update: if (isManager() || isLeader())
+          && week.matches('[0-9]+')
+          && request.resource.data.keys().hasOnly(['by', 'count', 'at'])
+          && request.resource.data.by is string && request.resource.data.by.size() <= 40
+          && request.resource.data.count is int
+          && request.resource.data.at == request.time
+          && (resource == null || request.time > resource.data.at + duration.value(1, 'h'));
+      }
+
+      // 점수 검토 완료 (문서 id = 주차). totals = 검토할 때의 사람별 점수.
+      match /reviews/{week} {
+        allow read, delete: if isManager();
+        allow create, update: if isManager()
+          && request.resource.data.keys().hasOnly(['by', 'at', 'totals'])
+          && request.resource.data.by is string && request.resource.data.by.size() <= 40
+          && request.resource.data.totals is map;
       }
 
       // 관리자가 돌려주는 예전 기록 (문서 id = 받을 폰의 익명 uid, 앱을 다시 깐 사람).
       // 관리자만 넣고, 그 폰만 읽고 가져간 뒤 지워요.
       match /restores/{uid} {
-        allow read, delete: if isAdmin() || (request.auth != null && request.auth.uid == uid);
-        allow create, update: if isAdmin()
+        allow read, delete: if isManager() || (request.auth != null && request.auth.uid == uid);
+        allow create, update: if isManager()
           && request.resource.data.keys().hasOnly(['record', 'fromName', 'at'])
           && request.resource.data.record is map && request.resource.data.record.size() <= 60;
       }
@@ -107,8 +222,8 @@ service cloud.firestore {
       // 관리자가 남기는 반 옮기기 (문서 id = 옮길 폰의 익명 uid, 그 폰이 고른 채로 있는 반에 둬요. to = 옮길 반 id, record = 같이 들고 갈 예전 기록).
       // 관리자만 넣고, 그 폰만 읽고 옮긴 뒤 지워요.
       match /moves/{uid} {
-        allow read, delete: if isAdmin() || (request.auth != null && request.auth.uid == uid);
-        allow create, update: if isAdmin()
+        allow read, delete: if isManager() || (request.auth != null && request.auth.uid == uid);
+        allow create, update: if isManager()
           && request.resource.data.keys().hasOnly(['to', 'record', 'at'])
           && request.resource.data.to is string && request.resource.data.to != courseId
           && exists(/databases/$(database)/documents/courses/$(request.resource.data.to))
