@@ -273,7 +273,7 @@ class WeekInfo {
     this.off = false,
   });
 
-  /// 수업 날짜 'yyyy-MM-dd'
+  /// 훈련 날짜 'yyyy-MM-dd'
   final String date;
 
   /// 교재 (빈칸 가능, 예: 세계비전의 기쁨 I)
@@ -291,7 +291,7 @@ class WeekInfo {
   /// 휴강
   final bool off;
 
-  /// 수업 날짜 (형식이 틀리면 null)
+  /// 훈련 날짜 (형식이 틀리면 null)
   DateTime? get classDate => tryParseYmd(date);
 
   factory WeekInfo.fromMap(Map<String, dynamic> m) => WeekInfo(
@@ -454,10 +454,10 @@ class Course {
     return n == normalizeName(chief) ? '반장' : (n == normalizeName(treasurer) ? '총무' : null);
   }
 
-  /// 수업 요일 (DateTime.weekday: 월1 … 일7)
+  /// 훈련 요일 (DateTime.weekday: 월1 … 일7)
   final int weekday;
 
-  /// 수업 시간 'HH:mm'
+  /// 훈련 시간 'HH:mm'
   final String time;
   final int order;
   final bool visible;
@@ -469,7 +469,7 @@ class Course {
   final String guide;
   final DateTime? updatedAt;
 
-  /// 주차별 수업 날짜 (형식이 틀린 주는 null). 반 하나에 한 번만 계산해 둬요.
+  /// 주차별 훈련 날짜 (형식이 틀린 주는 null). 반 하나에 한 번만 계산해 둬요.
   List<DateTime?> get classDates => _classDatesCache[this] ??= List.unmodifiable([for (final w in weeks) w.classDate]);
 
   static final _classDatesCache = Expando<List<DateTime?>>('classDates');
@@ -490,7 +490,7 @@ class Course {
     return g.endsWith(name) ? g : '$g · $name';
   }
 
-  /// 수업 요일·시간 글 (예: 토 18:00)
+  /// 훈련 요일·시간 글 (예: 토 18:00)
   String get scheduleLabel => [weekdayLabel(weekday), if (time.isNotEmpty) time].join(' ');
 
   factory Course.fromMap(String id, Map<String, dynamic> m) {

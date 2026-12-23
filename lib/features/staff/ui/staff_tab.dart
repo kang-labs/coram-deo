@@ -3,11 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/layout.dart';
+import '../../../app/text/keep_all.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets.dart';
+import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
 import '../../admin/logic/admin_providers.dart';
 import '../../admin/ui/admin_screen.dart';
+import '../../course/data/semester_state.dart';
+import '../../course/logic/course_providers.dart';
 import '../../export/data/share_excel.dart';
 import '../../feedback/logic/feedback_providers.dart';
 import '../../feedback/ui/feedback_screens.dart';
@@ -57,9 +61,26 @@ class _StaffTabState extends ConsumerState<StaffTab> {
 
   void _open(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
-  int _weekOf(Course c, DateTime today) {
-    final last = c.weeks.length;
-    return last == 0 ? 0 : (_week ?? (currentWeekIndex(c.classDates, today) ?? 0) + 1).clamp(1, last);
+  /// 방학이면 훈련을 끝낸 날, 아니면 null. 끝낸 때를 아직 모르면(방금 끝냄) 오늘.
+  DateTime? _endDay(SemesterState? semester, DateTime today) {
+    if (semester == null || !semester.onVacation) return null;
+    final at = semester.endedAt;
+    if (at == null) return today;
+    final day = koreanDate(at);
+    return day.isAfter(today) ? today : day;
+  }
+
+  /// [c]에서 볼 수 있는 마지막 주(1부터). 방학([end])이면 끝낸 날까지 훈련한 마지막 주라, 하지 않은 주는 안 보여요.
+  static int _lastWeek(Course c, DateTime? end) =>
+      end == null || c.weeks.isEmpty ? c.weeks.length : lastHeldWeekIndex(c.weeks, end)! + 1;
+
+  /// 반마다 보여 줄 주차. 고른 주가 없으면 훈련 중에는 오늘 주, 방학에는 마지막 주.
+  /// 반마다 길이가 달라서, 짧은 반은 자기 마지막 주에 머물러요.
+  int _weekOf(Course c, DateTime today, DateTime? end) {
+    final last = _lastWeek(c, end);
+    if (last == 0) return 0;
+    final shown = _week ?? (end == null ? (currentWeekIndex(c.classDates, today) ?? 0) + 1 : last);
+    return shown.clamp(1, last);
   }
 
   @override
@@ -69,6 +90,7 @@ class _StaffTabState extends ConsumerState<StaffTab> {
     final async = ref.watch(classBooksProvider);
     final today = ref.watch(todayProvider);
     final books = async.valueOrNull;
+    final end = _endDay(ref.watch(staffSemesterProvider), today);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -80,7 +102,7 @@ class _StaffTabState extends ConsumerState<StaffTab> {
             onSelected: (v) => setState(() => _view = v ?? _view),
           ),
         ),
-        Expanded(child: _view == StaffView.classes ? _classes(async, books, today) : _manage(books)),
+        Expanded(child: _view == StaffView.classes ? _classes(async, books, today, end) : _manage(books)),
       ],
     );
   }
@@ -118,26 +140,27 @@ class _StaffTabState extends ConsumerState<StaffTab> {
     );
   }
 
-  Widget _classes(AsyncValue<List<ClassBook>> async, List<ClassBook>? books, DateTime today) {
+  Widget _classes(AsyncValue<List<ClassBook>> async, List<ClassBook>? books, DateTime today, DateTime? end) {
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
         padding: AppLayout.listPadding(context),
         children: [
+          if (end != null) _vacationCard(),
           if (books != null && books.isNotEmpty) ...[
-            _weekHeader(books, today),
+            _weekHeader(books, today, end),
             const SizedBox(height: 8),
             for (final b in books)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: ClassCard(
                   book: b,
-                  week: _weekOf(b.course, today),
+                  week: _weekOf(b.course, today, end),
                   today: today,
                   onTap: () async {
                     await Navigator.of(context).push(
                       MaterialPageRoute<void>(
-                        builder: (_) => AdminRosterScreen(course: b.course, week: _weekOf(b.course, today)),
+                        builder: (_) => AdminRosterScreen(course: b.course, week: _weekOf(b.course, today, end)),
                       ),
                     );
                     // 고치고 돌아오면 현황도 새로
@@ -186,10 +209,29 @@ class _StaffTabState extends ConsumerState<StaffTab> {
     );
   }
 
-  Widget _weekHeader(List<ClassBook> books, DateTime today) {
-    final last = books.map((b) => b.course.weeks.length).reduce((a, b) => a > b ? a : b);
+  /// 방학 알림 한 줄. 누르면 다시 열거나 새 학기를 시작하는 '반과 학기'로.
+  Widget _vacationCard() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: SoftCard(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      onTap: () => _open(const AdminScreen()),
+      child: Row(
+        children: [
+          const IconBubble(icon: LucideIcons.calendarCheck, tone: Tone.warm, size: 36),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: KeepAllText('지금은 방학이에요', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          ),
+          Icon(LucideIcons.chevronRight, color: context.palette.hint),
+        ],
+      ),
+    ),
+  );
+
+  Widget _weekHeader(List<ClassBook> books, DateTime today, DateTime? end) {
+    final last = books.map((b) => _lastWeek(b.course, end)).reduce((a, b) => a > b ? a : b);
     // 지금 보고 있는 가장 늦은 주에서 앞뒤로 움직여요
-    final now = books.map((b) => _weekOf(b.course, today)).reduce((a, b) => a > b ? a : b);
+    final now = books.map((b) => _weekOf(b.course, today, end)).reduce((a, b) => a > b ? a : b);
     return Row(
       children: [
         IconButton(
@@ -198,13 +240,15 @@ class _StaffTabState extends ConsumerState<StaffTab> {
           icon: const Icon(LucideIcons.chevronLeft, size: 32),
         ),
         Expanded(
-          child: Text(
-            _week == null ? '이번 주 현황' : '$_week주차 현황',
+          child: KeepAllText(
+            _week == null && end == null ? '이번 주 훈련 현황' : '$now주차 훈련 현황',
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
         ),
-        if (_week != null) TextButton(onPressed: () => setState(() => _week = null), child: const Text('이번 주로')),
+        // 방학에는 돌아갈 '이번 주'가 없어요
+        if (_week != null && end == null)
+          TextButton(onPressed: () => setState(() => _week = null), child: const Text('이번 주로')),
         IconButton(
           tooltip: '다음 주',
           onPressed: now < last ? () => setState(() => _week = now + 1) : null,
@@ -298,26 +342,7 @@ class ClassCard extends StatelessWidget {
           else if (a == null)
             const MutedText('출석 칸이 없는 반이에요', style: TextStyle(fontSize: 13))
           else
-            Row(
-              children: [
-                for (final (label, n) in [('출석', a.o), ('지각', a.late), ('결석', a.x), ('미입력', a.blank)])
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Text(
-                          '$n',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w800,
-                            color: n == 0 ? context.palette.inkSoft : context.palette.ink,
-                          ),
-                        ),
-                        MutedText(label, style: const TextStyle(fontSize: 12)),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+            CountRow([('출석', a.o), ('지각', a.late), ('결석', a.x), ('미입력', a.blank)]),
         ],
       ),
     );

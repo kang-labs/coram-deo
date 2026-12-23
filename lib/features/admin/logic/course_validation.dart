@@ -9,7 +9,7 @@ String? validateCourse(Course c) {
   if (name.isEmpty) return '반 이름을 적어 주세요.';
   if (name.length > CourseLimits.name) return '반 이름은 ${CourseLimits.name}자까지 쓸 수 있어요.';
   if (c.term.trim().length > CourseLimits.term) return '기수·학기는 ${CourseLimits.term}자까지 쓸 수 있어요.';
-  if (c.time.trim().length > CourseLimits.time) return '수업 시간은 ${CourseLimits.time}자까지 쓸 수 있어요.';
+  if (c.time.trim().length > CourseLimits.time) return '훈련 시간은 ${CourseLimits.time}자까지 쓸 수 있어요.';
   if (c.guide.length > CourseLimits.guide) return '기록요령은 ${CourseLimits.guide}자까지 쓸 수 있어요.';
   if (c.weeks.length > CourseLimits.weeks) return '일정은 ${CourseLimits.weeks}주까지 넣을 수 있어요.';
   if (c.extras.length > CourseLimits.extras) return '추가 줄은 ${CourseLimits.extras}개까지 넣을 수 있어요.';

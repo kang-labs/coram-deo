@@ -230,19 +230,22 @@ final leaveCourseIfEmptyProvider = Provider<Future<void> Function(String cid)>(
       (cid) => leaveCourseIfEmpty(ref, cid),
 );
 
-/// 지금 반 문서에 이 폰(uid·이름)이 반장·총무로 지정됐는지.
+/// 지금 반 문서에 이 폰(uid·이름)이 반장·총무로 지정됐고, 그 반 훈련이 진행 중인지(방학·지난 학기면 권한이 없어요).
+/// 학기를 아직 모르면 막지 않고 서버 규칙에 맡겨요.
 /// bool로 걸러서, 반 문서가 다른 일로 바뀌어도 아래 구독을 다시 만들지 않아요.
-final _leaderNamedProvider = Provider<bool>((ref) {
+final leaderNamedProvider = Provider<bool>((ref) {
   final course = ref.watch(currentCourseProvider).valueOrNull;
+  if (course == null) return false;
+  if (!(ref.watch(semesterStateProvider).valueOrNull?.isTraining(course.semester) ?? true)) return false;
   final uid = ref.watch(memberUidProvider).valueOrNull ?? '';
-  return course?.leaderRole(uid, ref.watch(myNameProvider)) != null;
+  return course.leaderRole(uid, ref.watch(myNameProvider)) != null;
 });
 
 /// 이 폰이 지금 반의 반장·총무로 인정됐는지 (관리자가 출석부에서 골랐는지 = 서버 `leaders/{uid}`).
 /// 지정된 폰만 서버 문서를 구독해요(나머지 폰은 읽기를 아껴요).
 final isLeaderProvider = StreamProvider<bool>((ref) async* {
   final cid = ref.watch(selectedCourseIdProvider);
-  if (cid == null || !_firebaseReady || !ref.watch(_leaderNamedProvider)) {
+  if (cid == null || !_firebaseReady || !ref.watch(leaderNamedProvider)) {
     yield false;
     return;
   }

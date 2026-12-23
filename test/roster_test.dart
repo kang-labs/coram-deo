@@ -20,6 +20,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/fake_course.dart';
+import 'helpers/kr_finders.dart';
 
 class _FixedToday extends TodayController {
   @override
@@ -340,8 +341,8 @@ void main() {
     expect(find.text('같은 이름 기록'), findsNothing);
     await tester.tap(find.text('김철수'));
     await tester.pumpAndSettle();
-    expect(find.text('기록을 가져와 줄까요?'), findsOneWidget);
-    expect(find.textContaining('이름이 달라요'), findsOneWidget);
+    expect(findKr('김철수 님 기록을\n이순신 님에게 줄까요?'), findsOneWidget);
+    expect(findKr('이름이 달라요, 꼭 확인해 주세요.\n되돌릴 수 없어요.'), findsOneWidget);
     await tester.tap(find.text('취소'));
     await tester.pumpAndSettle();
 

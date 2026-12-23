@@ -18,8 +18,8 @@
 
 ## 주차 계산
 
-- 한 주 = 그 주 수업날로 끝나는 7일: `weekRange(date)` = date−6 ~ date.
-- 오늘 주 = 수업 날짜가 오늘 이후(같은 날 포함)인 첫 주. 학기 전이면 1주, 끝났으면 마지막 주. 주 사이에 빈 날이 있으면 그 뒤 주.
+- 한 주 = 그 주 훈련날로 끝나는 7일: `weekRange(date)` = date−6 ~ date.
+- 오늘 주 = 훈련 날짜가 오늘 이후(같은 날 포함)인 첫 주. 학기 전이면 1주, 끝났으면 마지막 주. 주 사이에 빈 날이 있으면 그 뒤 주.
 - 날짜는 전부 `DateTime.utc(y, m, d)`로 맞춰서 시간대·시각 영향 없음.
 - 아직 오지 않은 날은 요일 칸을 누를 수 없음. 고르는 칸(○/X)은 그 주가 시작한 뒤부터 고를 수 있음(예습 등은 주 안에서 미리 체크 가능).
 
@@ -48,7 +48,7 @@
 - 반 목록: 추가(기본 항목·기록요령, 숨김으로 시작), 새 학기로 복사(새 id, 숨김, 학기 글에 '(새 학기)'), 숨기기/보이기, 삭제(확인).
 - 반 편집(탭 4개, 저장을 눌러야 서버에 올라감, 안 저장하고 나가면 확인):
   - 기본 정보: 이름, 기수·학기, 요일, 시간, 순서, 보이기.
-  - 일정표: 1주 날짜 + 주 수 → '7일씩 채우기'(이미 적은 내용은 순서대로 유지). 1주 날짜 요일이 수업 요일과 다르면 경고. 주마다 날짜·휴강·교재·훈련 내용·암송구절·나눔. 추가 줄.
+  - 일정표: 1주 날짜 + 주 수 → '7일씩 채우기'(이미 적은 내용은 순서대로 유지). 1주 날짜 요일이 훈련 요일과 다르면 경고. 주마다 날짜·휴강·교재·훈련 내용·암송구절·나눔. 추가 줄.
   - 체크 항목: 끌어서 순서, 이름, 칸 추가·삭제·종류. 새 항목 id = `item_<시각36진법>`. 기존 id는 안 바뀜. 칸 이름이 비면 항목 이름으로 저장.
   - 기록요령: 글, 기본 글로 되돌리기.
 - 입력 칸은 `TextFormField(initialValue)` + 키. 목록을 통째로 바꿀 때(자동 채우기, 줄 삭제)는 `_gen`을 올려 칸을 새로 만듦.
@@ -112,9 +112,9 @@
 - 반에 `program`(Program enum id)·`cohort`·`semester` 추가(추가만, 없으면 ''/0/0). `config/app.semester` = 지금 학기. 머리글 `Course.groupTitle`(예: 25기 양육훈련, 없으면 term).
 - 반 고르기: `visibleCoursesProvider` = visible && semester == 지금 학기. `groupCourses()`로 과정 순서 → 기수 큰 것 → order로 묶음.
 - 학기 동기화: `selectedCourseOutdatedProvider` = 고른 반 semester < 서버 semester. `RootGate`가 listen → `SelectedCourseController.clear()`(기록 `rec.*`·사본 `snap.*`은 남음). 반 문서의 학기는 안 바뀌므로 늦게 업데이트한 폰도 풀림.
-- `watchSemester`는 모르면 null: 캐시에서 문서 없음, 이 폰이 쓴 값이 서버 확인 전(hasPendingWrites). 관리자 학기 넘기기 카드는 null이면 안 보임(거꾸로 넘기기 방지), 반 고르기는 첫 값까지 로딩·null이면 visible만.
+- `watchSemester`는 모르면 null: 캐시에서 문서 없음(서버에 없다고 확인한 뒤 끊긴 것은 0), 이 폰이 시작한 새 학기가 서버 확인 전(`SemesterState.of`). 관리자 학기 넘기기 카드는 null이면 안 보임(거꾸로 넘기기 방지), 반 고르기는 첫 값까지 로딩·null이면 visible만.
 - 규칙: config/app.semester는 1씩만 올라감(처음 1). 반의 program·cohort·semester는 한 번 생기면 지우는 저장 거절(예전 앱 저장 방지).
-- 사본: `currentCourseProvider`가 받을 때마다 `LocalStore.saveSnapshot`(같으면 안 씀). 지난 출석부 `pastBooksProvider`(autoDispose) = 기록 있는 반 − 지금 반, 사본 없으면 서버 반.
+- 사본: `currentCourseProvider`가 받을 때마다 `LocalStore.saveSnapshot`(같으면 안 씀). 지난 출석부 `pastBooksProvider`(autoDispose) = 기록 있는 반 − 지금 반(방학에는 지금 반도 `justEnded`로 맨 앞), 사본 없으면 서버 반.
 - 지난 출석부 보기: `PastBookScreen`이 중첩 ProviderScope로 `courseRecordProvider`(고정 기록)·`recordReadOnlyProvider`(true)·`currentWeekIndexProvider`·`todayWeekIndexProvider`(null)를 덮고 `CheckTableTab` 그대로 사용. 읽기 전용이면 주차 줄 누르기·'체크하러 가기' 없음.
 - 관리자: `_SemesterCard` 다음 학기 준비하기(`prepareNextSemester`, batch) / 새 학기 시작하기(`startSemester`: semester == 새 번호인 반만 visible, 예전 앱도 새 반만 보이게). 반 메뉴 '다음 기수로 복사' = `nextSemesterCopy`(기수 +1, 날짜 비움, 12주 채움, 숨김).
 - 새 반은 빈 날짜 12주로 시작. 일정표에서 1주 날짜를 고르면 날짜가 빈 뒤 주를 7일씩 채움(`_setFirstDate`).
@@ -173,14 +173,14 @@
 - 이름+4자리 코드 방식 없앰(위 2026-10-25 절의 코드·`leaderAsked`·설정 '코드 넣기'·`leader_code.dart`). 관리자 '반장·총무 정하기'(반 메뉴 창·반 편집 기본 정보 카드, 같은 `LeadersForm`) = 그 반 출석부(`adminClassMembersProvider`) 사람 중 반장·총무 드롭다운, '없음' 가능, 같은 사람 두 역할 불가.
 - 저장 `saveLeaders(c, chief:, treasurer:)` 한 batch: 반 문서 `leaders {chief, treasurer, chiefUid, treasurerUid}`(이름은 표시용), `leaders/{uid}` {name, role chief|treasurer, at} set, 고르지 않은 leaders 문서는 지움(서버에서 읽음). 같은 사람을 다시 고르면 권한 그대로.
 - 규칙: `leaders/{uid}` 만들기·고치기는 관리자만(keys name·role·at). 1.2.8까지 스스로 만든 {name, code, at} 문서는 그대로 인정(사용자 결정 '기존 반장 유지'). `private/codes`는 안 씀(관리자만 읽기 규칙은 남김).
-- 폰: `Course.leaderRole(uid, name)` — uid가 있는 반은 uid로만, 예전 반(uid 없음)은 이름으로. `_leaderNamedProvider`(bool)가 참일 때만 `leaders/{uid}` 구독. `rosterOrder` 역할 글도 같은 함수.
+- 폰: `Course.leaderRole(uid, name)` — uid가 있는 반은 uid로만, 예전 반(uid 없음)은 이름으로. `leaderNamedProvider`(bool, 1.3.0부터 지금 학기 훈련 중인 반만)가 참일 때만 `leaders/{uid}` 구독. `rosterOrder` 역할 글도 같은 함수.
 - 예전 반에 이름만 있고 코드를 안 넣은 사람은 관리자가 다시 골라야 함. 고르는 창이 같은 이름인 사람을 미리 고르고, 출석부에 없으면 '… 님은 출석부에 없어서 다시 골라야 해요'.
 - 1.2.8 앱 호환: 이름으로 걸러 leaders 문서를 보므로 관리자가 고른 사람은 옛 앱에서도 출석부가 보임(코드 창은 안 뜸). 옛 관리자 앱으로 반을 저장하면 uid가 빠지지만 이름 판단으로 돌아가 권한은 유지.
-- 출석부에서 빠질 때 `_passLeaders`(같은 batch, 반 문서를 서버에서 읽음): 반 옮기기·사람 지우기는 그 사람 역할을 반 문서에서 비우고, 데이터 가져와 주기(`giveBack`, 앱을 다시 깐 사람)는 역할을 새 폰에 넘기고 `leaders/{새 uid}`를 만듦. uid 없는 예전 반은 그대로. `deleteStale`(2년)은 안 건드림.
+- 출석부에서 빠질 때 `_clearLeaders`(같은 batch, 반 문서를 서버에서 읽음, 계산은 `leadersWithout`): 반 옮기기·사람 지우기·기록 잇기(`giveBack`) 모두 그 사람 역할을 반 문서에서 비우고 `leaders/{옛 uid}`를 지움. **새 폰에는 권한을 주지 않음**(1.3.0, 이름만 같은 사람이 권한을 받는 일 막기). 기록을 이은 뒤 알림의 '정하기'(`link_records.dart`)로 다시 고름. uid 없는 예전 반은 기록 잇기 때만 같은 이름 역할을 비움. `deleteStale`(2년)은 안 건드림.
 - 규칙: 반 문서에 `leaders.chiefUid`가 있으면 저장할 때 chiefUid·treasurerUid가 꼭 있어야 함 → 1.2.8 관리자 앱의 반 저장·반장 저장은 거절(지정이 지워지지 않게). 관리자 폰은 1.2.9로 올려야 반 편집 가능.
 - 배포 순서: 규칙 먼저 → 관리자 폰 1.2.9 → 반장·총무 고르기. 규칙 시험 66/66.
 - 표 요일 칸 0 (1.2.9, 2026-11-06): 요일 칸을 하나도 안 했으면 시작된 주(`weekCountsZero` = 휴강 아님·날짜 있음·`weekStarted`)는 흐린 '0'(`p.inkSoft`), 아직 안 온 주는 빈칸. 내 체크표(주차 줄마다)·반 출석부(고른 주) 모두. `dailyCellText(value, started:)`.
-- 양육국 (1.2.9, 2026-11-06): 반 문서 `leaders.staff: [{uid, name}]`(`StaffRef`, 여럿), `leaders/{uid}` role 'staff'. 반장·총무처럼 출석부 보기만. 고르기 창 아래 FilterChip(반장·총무로 고른 사람은 빠짐), 저장 버튼 '저장'. 출석부 순서는 반장 → 총무 → 나머지(양육국 포함) 가나다, 줄 아래 '양육국' 글. `_passLeaders`도 양육국을 비우기·넘기기. 규칙 시험 69/69.
+- 양육국 (1.2.9, 2026-11-06): 반 문서 `leaders.staff: [{uid, name}]`(`StaffRef`, 여럿), `leaders/{uid}` role 'staff'. 반장·총무처럼 출석부 보기만. 고르기 창 아래 FilterChip(반장·총무로 고른 사람은 빠짐), 저장 버튼 '저장'. 출석부 순서는 반장 → 총무 → 나머지(양육국 포함) 가나다, 줄 아래 '양육국' 글. `_clearLeaders`가 양육국 역할도 비움(넘기지 않음). 규칙 시험 69/69.
 
 ## 강사 특별과제 점수 (1.2.10, 2026-11-08)
 
@@ -201,6 +201,20 @@
 - 새 폰 이어 주기: 사용자 관리의 '같은 사람인가요?'. 자동으로 잇지 않아요.
 - 공지: 제목 20자, 내용 100자, 네 줄까지(앱과 규칙이 같음). 폰 알림은 `push/`(준비는 `push/README.md`). `lib/core/push_config.dart`가 비어 있으면 알림 단추가 꺼져 있고 공지는 앱 안에서만 보여요.
 - 엑셀: `export/data/roster_excel.dart`. 한 반은 요약 + 주마다 시트, 전체는 반마다 시트.
-- 규칙 시험 151개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
+- 규칙 시험 392개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
 - 실제 서버 없이 보기: 에뮬레이터를 켜고 `python tool/dev/emu_setup.py`, 앱은 `--dart-define=USE_FIREBASE_EMULATOR=true`. 포트가 겹치면 환경 변수·dart-define `FIRESTORE_PORT`, `AUTH_PORT`.
 - 출시 순서: 양육국·관리자 폰부터 새 앱 → 규칙 배포 → 국장 등록. 새 규칙은 숫자 비밀번호 로그인을 거절해요. 그다음 Firebase 콘솔 > Authentication > 로그인 방법에서 이메일/비밀번호를 꺼요(남의 이메일로 계정을 미리 만드는 것 막기).
+
+## 훈련 종료와 방학 (1.3.0, 2026-12-23)
+
+- 데이터: `config/app {semester, endedSemester, endedAt}`. 방학 = endedSemester == semester. 칸이 없으면 null이고 **0으로 읽지 않음**(0학기를 끝낸 것과 다름). 문서가 없으면 0학기, 훈련 중. 읽기는 `course/data/semester_state.dart` 한곳.
+- 쓰기(`CourseRepository`): `endSemester`(문서가 없으면 만들고, 있으면 두 칸만 update), `reopenSemester`(두 칸 지움, 실행 취소도 같음). `startSemester`는 set으로 통째로 써서 방학이 저절로 끝남. 이 set을 update나 merge로 바꾸지 않기.
+- 규칙: 양육국·관리자만 시작·종료·다시 열기(셋은 따로 검사). `isLeader()` = 인정 문서 있음 + 반 학기 == 지금 학기 + 안 끝남. 그래서 옛 버전 앱의 반장·총무도 방학에는 출석부를 못 읽고, 다시 열면 돌아옴. leaders 문서는 지우지 않음. 규칙이 읽는 문서는 한 번에 많아야 4개(staff, leaders, 반, config; 제한 10).
+- 앱 provider: `semesterStateProvider`, `vacationProvider`(폰에 남은 값이 '훈련 중'이거나 모르면 서버 답을 1초까지만 기다림, 그 뒤와 오류는 훈련 중), `confirmedVacation`(알림을 눌렀을 때, 서버 답을 5초까지), `staffSemesterProvider`(양육국 화면용. 쓰기에 쓰는 admin 저장소를 봐서 인터넷 없이 끝내도 바로 바뀜. 그 저장소가 null이면 null 그대로. 그동안 학기 카드와 반 추가·복사를 막음: `staffSemesterUnknownProvider`. 훈련생 탭은 서버에 올라간 뒤 바뀜).
+- 훈련생: `VacationView`가 '이번 주'와 '내 기록'을 대신함(반장·총무였던 사람도 같음). 인터넷 없음 줄은 3초 넘게 이어질 때만. 등록 알림을 눌러도 방학 화면만 보임.
+- 양육국 탭: 방학에는 끝낸 날(`endedAt`의 한국 날짜, 아직 모르면 오늘)까지 훈련한 마지막 주(`lastHeldWeekIndex`, 휴강은 건너뜀)로 열림. 제목은 가장 늦은 반 기준 'N주차 훈련 현황'이고, 짧은 반은 자기 마지막 주에 머묾. 끝낸 날 뒤의 주는 여기서 안 보임.
+- 알림 단추: `actionSnackBar`(8초, `persist: false`). Flutter는 단추가 있으면 안 사라지는 것이 기본. '실행 취소'는 화면을 나간 뒤에도 되게 `_SemesterSwitch`가 저장소·메신저를 미리 잡음.
+- 줄바꿈: `app/text/keep_all.dart`(`KeepAllText`, `personName`, `courseTitle`). 숨은 글자가 들어가서 시험에서는 `find.text` 대신 `findKr`(`test/helpers/kr_finders.dart`).
+- 시험용 `test/helpers/fake_firestore.dart`: 저장소가 실제로 쓰는 값을 봄(확인·인터넷 없음·권한 없음).
+- 일찍 끝낸 반의 점수: 하지 않은 남은 주는 날짜가 지나면 빈칸으로 계산됨. 양육국이 반 편집에서 남은 주를 휴강으로 표시하면 빠짐.
+- 출시 순서: 양육국 폰에 새 앱 설치 → 규칙 배포 → 그다음에만 '훈련 종료하기'. 규칙을 배포하기 전에는 로그인이 맞아도 서버가 거절해서 '종료하지 못했어요'가 나옴.

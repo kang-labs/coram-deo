@@ -117,13 +117,40 @@ service cloud.firestore {
         && request.resource.data.at == request.time;
     }
 
-    // 앱 설정: semester = 지금 학기 번호 (관리자가 '새 학기 시작하기'로 올려요)
+    // 앱 설정: semester = 지금 학기 번호, endedSemester·endedAt = 훈련을 끝낸 학기와 때 (semester와 같으면 방학).
+    // 문서가 없으면 0학기, 훈련 중.
     match /config/{docId} {
       allow read: if true;
-      // 학기는 1씩만 올라가요(처음엔 1). 잘못 눌러 거꾸로 가거나 건너뛰지 않게.
       allow create, update: if isManager() && docId == 'app'
-        && request.resource.data.semester is int
-        && request.resource.data.semester == (resource == null ? 1 : resource.data.semester + 1);
+        && (startsSemester() || endsSemester() || reopensSemester());
+
+      // 새 학기 시작: 학기는 1씩만 올라가요(처음엔 1). 잘못 눌러 거꾸로 가거나 건너뛰지 않게. 방학 표시는 남기지 못해요.
+      function startsSemester() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['semester', 'startedAt'])
+          && d.semester is int
+          && d.semester == (resource == null ? 1 : resource.data.semester + 1)
+          && (!('startedAt' in d) || d.startedAt is timestamp);
+      }
+
+      // 훈련 종료: 지금 학기만 끝낼 수 있고 다른 값은 그대로. 문서가 없으면 0학기로 만들어요.
+      function endsSemester() {
+        let d = request.resource.data;
+        return d.semester is int
+          && d.endedSemester is int && d.endedSemester == d.semester
+          && d.endedAt == request.time
+          && (resource == null
+            ? d.semester == 0 && d.keys().hasOnly(['semester', 'endedSemester', 'endedAt'])
+            : d.diff(resource.data).affectedKeys().hasOnly(['endedSemester', 'endedAt']));
+      }
+
+      // 다시 열기: 끝낸 표시 둘만 지워요
+      function reopensSemester() {
+        let d = request.resource.data;
+        return resource != null && 'endedSemester' in resource.data
+          && !('endedSemester' in d) && !('endedAt' in d)
+          && d.diff(resource.data).affectedKeys().hasOnly(['endedSemester', 'endedAt']);
+      }
     }
 
     match /courses/{courseId} {
@@ -131,10 +158,22 @@ service cloud.firestore {
       allow create, update: if isManager() && validCourse(request.resource.data);
       allow delete: if isManager();
 
-      // 이 폰(익명 uid)이 이 반 반장·총무로 인정됐는지
+      // 이 반 훈련이 진행 중인지: 지금 학기 반이고, 그 학기를 끝내지 않았을 때 (학기 없는 예전 반은 0학기).
+      // lib/features/course/data/semester_state.dart의 isTraining과 같은 조건.
+      function inTraining() {
+        let config = /databases/$(database)/documents/config/app;
+        let semester = get(/databases/$(database)/documents/courses/$(courseId)).data.get('semester', 0);
+        return exists(config)
+          ? semester == get(config).data.semester && get(config).data.get('endedSemester', null) != semester
+          : semester == 0;
+      }
+
+      // 이 폰(익명 uid)이 이 반 반장·총무·양육국(이 반만)으로 인정됐는지.
+      // 인정 문서는 지우지 않고, 방학이나 지난 학기에는 권한만 멈춰요(훈련을 다시 열면 돌아와요).
       function isLeader() {
         return request.auth != null
-          && exists(/databases/$(database)/documents/courses/$(courseId)/leaders/$(request.auth.uid));
+          && exists(/databases/$(database)/documents/courses/$(courseId)/leaders/$(request.auth.uid))
+          && inTraining();
       }
 
       // 예전 반장·총무 코드 (1.2.9부터 안 써요). 관리자만 읽고 지울 수 있게 남겨 둬요.

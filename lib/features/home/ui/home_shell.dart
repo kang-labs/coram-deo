@@ -25,12 +25,13 @@ import '../../roster/logic/roster_providers.dart';
 import '../../settings/ui/settings_screen.dart';
 import '../../staff/logic/staff_providers.dart';
 import '../../staff/ui/staff_tab.dart';
+import '../../vacation/ui/vacation_view.dart';
 import '../../week/logic/week_providers.dart';
 import '../../week/ui/this_week_tab.dart';
 import '../logic/home_providers.dart';
 import 'record_tab.dart';
 
-/// 하단 탭 하나 (이름, 아이콘, 화면). 반이 없으면 [needsCourse] 탭은 안내를 보여요.
+/// 하단 탭 하나 (이름, 아이콘, 화면). 반이 없으면 [needsCourse] 탭은 안내를, 방학이면 방학 화면을 보여요.
 typedef _TabSpec = ({String label, IconData icon, bool needsCourse, Widget Function(Course?) build});
 
 final _tabs = <HomeTab, _TabSpec>{
@@ -115,15 +116,18 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           if (mounted) tab.state = HomeTab.notice;
         }
       case {'type': 'remind', 'course': final String course, 'week': final String week}:
-        if (course != ref.read(selectedCourseIdProvider)) return;
+        // 방학에는 적을 출석이 없어요: 눌러서 열었으면 방학 화면만 보여 주고, 앱을 보고 있었으면 알리지 않아요.
+        // 앱이 막 켜졌으면 폰에 남은 값이 예전 것일 수 있어서 서버 답을 잠깐 기다려요
+        final vacation = await confirmedVacation(ProviderScope.containerOf(context, listen: false));
+        if (!mounted || course != ref.read(selectedCourseIdProvider) || (vacation && !opened)) return;
         void open() {
           // 위에 열린 화면을 닫고 보여 줘요. 저장 안 한 편집 화면은 그대로 둬요.
           Navigator.of(context).popUntil((r) => r.isFirst || r.popDisposition == RoutePopDisposition.doNotPop);
-          ref.read(pickedWeekProvider.notifier).state = (int.tryParse(week) ?? 1) - 1;
+          if (!vacation) ref.read(pickedWeekProvider.notifier).state = (int.tryParse(week) ?? 1) - 1;
           tab.state = HomeTab.week;
         }
         if (opened) open();
-        tell('$week주차 출석을 등록해 주세요', open);
+        if (!vacation) tell('$week주차 출석을 등록해 주세요', open);
       case {'type': 'feedback'}:
         // 앱이 막 켜졌으면 로그인 확인이 끝날 때까지 기다려요
         await ref.read(authStateProvider.future);
@@ -190,16 +194,27 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     super.dispose();
   }
 
-  Widget _tabStack(List<HomeTab> shown, HomeTab tab, Course? course, AsyncValue<Course?> courseAsync) {
+  Widget _tabStack(
+    List<HomeTab> shown,
+    HomeTab tab,
+    Course? course,
+    AsyncValue<Course?> courseAsync,
+    AsyncValue<bool> vacation,
+  ) {
     return IndexedStack(
       index: shown.indexOf(tab),
       children: [
         for (final t in shown)
           KeyedSubtree(
             key: ValueKey(t),
-            child: !_tabs[t]!.needsCourse || course != null
+            child: !_tabs[t]!.needsCourse
                 ? _tabs[t]!.build(course)
-                : courseAsync.isLoading
+                : vacation.valueOrNull ?? false
+                ? VacationView(course: courseAsync)
+                // 방학인지 알기 전에 체크 화면이 먼저 번쩍이지 않게
+                : course != null && vacation.hasValue
+                ? _tabs[t]!.build(course)
+                : courseAsync.isLoading || !vacation.hasValue
                 ? const Center(child: CircularProgressIndicator())
                 : EmptyState(
                     icon: LucideIcons.graduationCap,
@@ -254,7 +269,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       body: Column(
         children: [
           const InstallBanner(),
-          Expanded(child: _tabStack(shown, tab, course, courseAsync)),
+          Expanded(child: _tabStack(shown, tab, course, courseAsync, ref.watch(vacationProvider))),
         ],
       ),
       bottomNavigationBar: NavigationBar(

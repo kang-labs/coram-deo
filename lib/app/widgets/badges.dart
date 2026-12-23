@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../text/keep_all.dart';
 import '../theme.dart';
 
 /// 아이콘 뱃지·강조 영역의 색 조합. 실제 색은 테마 팔레트에서 정해집니다.
@@ -44,10 +45,13 @@ class IconBubble extends StatelessWidget {
 
 /// 둥근 작은 배지 (휴강, 숨김 등)
 class TinyBadge extends StatelessWidget {
-  const TinyBadge(this.label, {super.key, this.tone = Tone.primary});
+  const TinyBadge(this.label, {super.key, this.tone = Tone.primary, this.ink = false});
 
   final String label;
   final Tone tone;
+
+  /// 글자를 본문 색으로, 조금 크게 (노란 바탕처럼 색 글자가 흐려 보이는 배지)
+  final bool ink;
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +61,7 @@ class TinyBadge extends StatelessWidget {
       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(100)),
       child: Text(
         label,
-        style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w700),
+        style: TextStyle(color: ink ? context.palette.ink : fg, fontSize: ink ? 12 : 11, fontWeight: FontWeight.w700),
       ),
     );
   }
@@ -65,7 +69,7 @@ class TinyBadge extends StatelessWidget {
 
 /// 보조 설명 글씨 (흐린 색 본문)
 class MutedText extends StatelessWidget {
-  const MutedText(this.text, {super.key, this.textAlign, this.style});
+  const MutedText(this.text, {super.key, this.textAlign, this.style, this.keepWords = false});
 
   final String text;
   final TextAlign? textAlign;
@@ -73,13 +77,13 @@ class MutedText extends StatelessWidget {
   /// 크기 등 추가로 덮어쓸 스타일 (색은 무시됩니다)
   final TextStyle? style;
 
+  /// 낱말 가운데에서 줄이 바뀌지 않게
+  final bool keepWords;
+
   @override
   Widget build(BuildContext context) {
     final base = Theme.of(context).textTheme.bodyMedium!;
-    return Text(
-      text,
-      textAlign: textAlign,
-      style: base.merge(style).copyWith(color: context.palette.inkSoft),
-    );
+    final s = base.merge(style).copyWith(color: context.palette.inkSoft);
+    return keepWords ? KeepAllText(text, textAlign: textAlign, style: s) : Text(text, textAlign: textAlign, style: s);
   }
 }

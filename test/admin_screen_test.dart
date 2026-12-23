@@ -2,6 +2,7 @@ import 'package:coram_deo/app/theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:coram_deo/features/admin/logic/admin_providers.dart';
 import 'package:coram_deo/features/admin/ui/admin_screen.dart';
+import 'package:coram_deo/features/course/data/semester_state.dart';
 import 'package:coram_deo/features/course/logic/course_providers.dart';
 import 'package:coram_deo/features/staff/data/staff_repository.dart';
 import 'package:coram_deo/features/staff/logic/staff_providers.dart';
@@ -11,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/fake_course.dart';
+import 'helpers/kr_finders.dart';
 
 Widget _app(List<Override> overrides, [Widget home = const AdminScreen()]) => ProviderScope(
   overrides: overrides,
@@ -75,12 +77,12 @@ void main() {
       _app([
         authStateProvider.overrideWith((ref) => Stream<User?>.value(_FakeUser())),
         allCoursesProvider.overrideWith((ref) => Stream.value([fakeCourse(), hidden])),
-        semesterProvider.overrideWith((ref) => Stream.value(0)),
+        semesterStateProvider.overrideWith((ref) => Stream.value(const SemesterState(semester: 0))),
       ]),
     );
     await tester.pumpAndSettle();
     expect(find.text('반 추가'), findsOneWidget);
-    expect(find.text('다음 학기 준비하기'), findsOneWidget);
+    expect(findKr('다음 학기 준비하기'), findsOneWidget);
     expect(find.text('제자대학2학기'), findsOneWidget);
     expect(find.text('숨김'), findsOneWidget);
     await tester.tap(find.byTooltip('더 보기').last);

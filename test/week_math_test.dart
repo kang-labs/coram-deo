@@ -1,13 +1,32 @@
+import 'package:coram_deo/core/models/course.dart';
 import 'package:coram_deo/core/dates.dart';
 import 'package:coram_deo/features/record/logic/part_display.dart';
 import 'package:coram_deo/features/week/logic/week_math.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('마지막으로 훈련한 주: 그날까지, 휴강과 날짜 없는 주는 빼고', () {
+    const weeks = [
+      WeekInfo(date: '2026-09-12'),
+      WeekInfo(date: '2026-09-19'),
+      WeekInfo(date: '2026-09-26', off: true),
+      WeekInfo(date: ''),
+      WeekInfo(date: '2026-10-10'),
+    ];
+    int? on(int month, int day) => lastHeldWeekIndex(weeks, DateTime.utc(2026, month, day));
+    expect(
+      [on(9, 1), on(9, 12), on(9, 18), on(9, 19), on(9, 26), on(10, 9), on(10, 10), on(12, 1)],
+      [
+        0, 0, 0, 1, 1, 1, 4, 4, //
+      ],
+    );
+    expect(lastHeldWeekIndex(const [], DateTime.utc(2026)), isNull);
+  });
+
   DateTime d(int m, int day) => DateTime.utc(2026, m, day);
   final classDates = <DateTime?>[for (var i = 0; i < 12; i++) addDays(d(9, 12), i * 7)];
 
-  test('N주차 범위 = 수업 날짜 − 6일 ~ 수업 날짜 (6주차 10/17 → 10/11~10/17)', () {
+  test('N주차 범위 = 훈련 날짜 − 6일 ~ 훈련 날짜 (6주차 10/17 → 10/11~10/17)', () {
     final r = weekRange(d(10, 17));
     expect(r.start, d(10, 11));
     expect(r.end, d(10, 17));
@@ -16,7 +35,7 @@ void main() {
 
   test('오늘이 속한 주차: 학기 전 1주, 끝나면 마지막 주', () {
     expect(currentWeekIndex(classDates, d(8, 1)), 0);
-    expect(currentWeekIndex(classDates, d(9, 12)), 0); // 수업날은 그 주
+    expect(currentWeekIndex(classDates, d(9, 12)), 0); // 훈련날은 그 주
     expect(currentWeekIndex(classDates, d(9, 13)), 1); // 다음 날은 다음 주
     expect(currentWeekIndex(classDates, d(10, 14)), 5); // 6주차
     expect(currentWeekIndex(classDates, d(10, 17)), 5);

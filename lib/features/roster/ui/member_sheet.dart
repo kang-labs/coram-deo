@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/sheets.dart';
+import '../../../app/text/keep_all.dart';
 import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
@@ -12,6 +13,7 @@ import '../../course/logic/course_providers.dart';
 import '../../course/ui/course_picker_screen.dart' show CourseGroupHeader, groupCourses;
 import '../data/roster_repository.dart';
 import '../logic/roster_providers.dart';
+import 'link_records.dart';
 
 /// 관리자 '사용자 관리'에서 사람을 누르면 올라오는 창: 반·마지막으로 올린 날,
 /// '데이터 가져와 주기'(앱을 다시 깐 사람에게 예전 기록을 넣어 줘요), '반 옮기기', '출석부에서 지우기'(잘못 들어온 사람).
@@ -50,13 +52,20 @@ class _MemberSheet extends ConsumerWidget {
   final String? phoneCid;
 
   /// 창을 닫고 서버 일을 한 뒤 알림. 끝나면 사용자 목록·출석부를 다시 읽어요.
-  Future<void> _run(BuildContext context, WidgetRef ref, Future<void> Function() work, String done) async {
+  /// 알림에 단추가 필요하면 [done] 대신 [onDone]으로 직접 띄워요.
+  Future<void> _run(
+    BuildContext context,
+    WidgetRef ref,
+    Future<void> Function() work,
+    String done, {
+    void Function(ScaffoldMessengerState, NavigatorState)? onDone,
+  }) async {
     final messenger = ScaffoldMessenger.of(context);
     final container = ProviderScope.containerOf(context);
-    Navigator.of(context).pop();
+    final navigator = Navigator.of(context)..pop();
     try {
       await work();
-      messenger.showSnackBar(SnackBar(content: Text(done)));
+      onDone == null ? messenger.showSnackBar(SnackBar(content: Text(done))) : onDone(messenger, navigator);
     } on FirebaseException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(_failMessage(e.code))));
     } catch (e) {
@@ -75,17 +84,23 @@ class _MemberSheet extends ConsumerWidget {
     final sameName = normalizeName(from.name) == normalizeName(member.name);
     final ok = await showConfirmDialog(
       context,
-      title: '기록을 가져와 줄까요?',
-      body:
-          '${from.name} 님 기록(${memberDocLine(from)})을 ${member.name} 님 폰에 넣어 줘요.\n'
-          '그 폰에서 앱을 다시 열면 비어 있는 칸만 채워져요.\n'
-          '가져온 기록은 출석부에서 지워져요.'
-          '${sameName ? '\n동명이인(다른 사람)이면 가져오지 마세요.' : '\n이름이 달라요. 같은 사람이 맞는지 꼭 확인해 주세요.\n${from.name} 님이 그 폰으로 앱을 계속 쓰고 있었다면, 다음에 앱을 열 때 반 고르기 화면이 떠요.'}',
+      title: sameName
+          ? '${personName(from.name)} 기록을 가져와 줄까요?'
+          : '${personName(from.name)}$nbsp기록을\n${personName(member.name)}에게$nbsp줄까요?',
+      body: linkWarning(sameName ? '본인인지 먼저 확인해 주세요.' : '이름이 달라요, 꼭 확인해 주세요.', lostRoles(course, [from])),
+      keepWords: true,
       ok: '가져와 주기',
     );
     if (!ok || !context.mounted) return;
     final repo = ref.read(adminRosterRepositoryProvider);
-    await _run(context, ref, () => repo.giveBack(course.id, member, [from]), '${member.name} 님에게 기록을 가져와 줬어요.');
+    const done = '기록을 가져와 줬어요.';
+    await _run(
+      context,
+      ref,
+      () => repo.giveBack(course.id, member, [from]),
+      done,
+      onDone: (messenger, navigator) => showLinked(messenger, navigator, done: done, course: course, from: [from]),
+    );
   }
 
   Future<void> _move(BuildContext context, WidgetRef ref) async {

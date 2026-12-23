@@ -8,6 +8,7 @@ import '../../../app/layout.dart';
 import '../../../app/sheets.dart';
 import '../../../app/widgets.dart';
 import '../../../core/models/course.dart';
+import '../../course/logic/course_providers.dart';
 import '../../roster/data/roster_repository.dart';
 import '../../roster/logic/roster_providers.dart';
 
@@ -68,7 +69,7 @@ class _LeadersFormState extends ConsumerState<LeadersForm> {
     return '';
   }
 
-  Future<void> _save(List<Member> members) async {
+  Future<void> _save(List<Member> members, {required bool training}) async {
     final picked = _picked!;
     Member? pick(_Role r) {
       final uid = picked[r]!;
@@ -106,7 +107,7 @@ class _LeadersFormState extends ConsumerState<LeadersForm> {
           staff: [for (final m in staff) StaffRef(uid: m.uid, name: m.name)],
         ),
       );
-      messenger.showSnackBar(const SnackBar(content: Text('저장했어요. 그 사람이 앱을 열면 출석부 탭이 생겨요.')));
+      messenger.showSnackBar(SnackBar(content: Text(training ? '저장했어요. 그 사람이 앱을 열면 출석부 탭이 생겨요.' : '저장했어요.')));
     } on FirebaseException catch (e) {
       if (mounted) await showInfoDialog(context, title: '저장하지 못했어요', body: '권한이나 인터넷 연결을 확인해 주세요.\n(${e.code})');
     } finally {
@@ -133,6 +134,8 @@ class _LeadersFormState extends ConsumerState<LeadersForm> {
       if (picked[r]!.isNotEmpty && !members.any((m) => m.uid == picked[r])) picked[r] = '';
     }
     final c = widget.course;
+    // 방학이거나 지금 학기 반이 아니면 정해도 권한은 훈련 중에만 생겨요
+    final training = ref.watch(staffSemesterProvider)?.isTraining(c.semester) ?? true;
     final missing = [
       for (final r in _Role.values)
         if ((r == _Role.chief ? c.chief : c.treasurer).isNotEmpty && _currentUid(r, members).isEmpty)
@@ -144,7 +147,7 @@ class _LeadersFormState extends ConsumerState<LeadersForm> {
         MutedText(
           members.isEmpty
               ? '아직 이 반 출석부에 올라온 사람이 없어요. 반 사람들이 앱에서 이 반을 고르면 여기에 나와요.'
-              : '출석부에 있는 사람 중에서 골라 주세요. 고른 사람 폰에 출석부 탭이 생겨요(보기만 해요).\n'
+              : '출석부에 있는 사람 중에서 골라 주세요. ${training ? '고른 사람 폰에 출석부 탭이 생겨요(보기만 해요).' : '고른 사람은 훈련 중에만 출석부를 볼 수 있어요.'}\n'
                     '그 사람이 앱을 지우고 다시 깔았다면 출석부에 다시 올라온 이름으로 다시 골라 주세요.',
           style: const TextStyle(fontSize: 13, height: 1.5),
         ),
@@ -172,7 +175,10 @@ class _LeadersFormState extends ConsumerState<LeadersForm> {
           ),
         ],
         const SizedBox(height: 16),
-        FilledButton(onPressed: _saving ? null : () => _save(members), child: const Text('저장')),
+        FilledButton(
+          onPressed: _saving ? null : () => _save(members, training: training),
+          child: const Text('저장'),
+        ),
       ],
     );
   }

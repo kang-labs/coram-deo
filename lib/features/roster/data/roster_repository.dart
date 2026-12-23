@@ -353,7 +353,7 @@ class RosterRepository {
       gone.add(d.id);
     }
     if (gone.isEmpty) return 0;
-    await _passLeaders(batch, cid, gone);
+    await _clearLeaders(batch, cid, {for (final uid in gone) uid: ''});
     await _passFixes(batch, cid, gone);
     await batch.commit();
     return gone.length;
@@ -374,6 +374,8 @@ class RosterRepository {
   /// 관리자: [from] 문서들의 기록을 같은 반 [to]의 폰에 가져와 줘요. 그 폰이 다음에 앱을 열면 빈 칸만 채워요.
   /// [from] 순서대로(앞이 먼저) 합치고, 아직 안 가져간 상자가 있으면 그것도 합쳐요.
   /// 한 번에(batch) 상자를 채우고, [from] 문서와 그 반장·총무 인정을 출석부에서 지워요(같은 사람이 두 줄로 나오지 않게).
+  /// 기록만 옮겨요. 반장·총무였어도 새 폰에는 권한을 주지 않아요: 이름만 같은 다른 사람이 권한을 받는 일을 막으려고,
+  /// 양육국이 '반장·총무 정하기'에서 다시 골라요.
   Future<void> giveBack(String cid, Member to, List<Member> from) async {
     assert(from.every((o) => o.uid != to.uid));
     var merged = CourseRecord.empty;
@@ -396,8 +398,7 @@ class RosterRepository {
       batch.delete(_course(cid).collection('members').doc(o.uid));
       batch.delete(_course(cid).collection('leaders').doc(o.uid));
     }
-    // 앱을 다시 깐 반장·총무면 역할을 새 폰([to])으로 넘겨요
-    await _passLeaders(batch, cid, {for (final o in from) o.uid}, to: to);
+    await _clearLeaders(batch, cid, {for (final o in from) o.uid: o.name});
     await _passFixes(batch, cid, [for (final o in from) o.uid], to: (cid: cid, uid: to.uid));
     await batch.commit();
   }
@@ -463,7 +464,7 @@ class RosterRepository {
     final gone = {
       for (final d in [m, ...m.older]) d.uid,
     };
-    await _passLeaders(batch, from.id, gone);
+    await _clearLeaders(batch, from.id, {for (final uid in gone) uid: ''});
     await _passFixes(batch, from.id, gone, to: (cid: to.id, uid: m.uid), course: to);
     await batch.commit();
   }
@@ -498,12 +499,6 @@ class RosterRepository {
     return count;
   }
 
-  /// 인정 문서 하나 (`leaders/{uid}`, role = chief·treasurer·staff)
-  void _grant(WriteBatch batch, String cid, String uid, String name, String role) => batch.set(
-    _course(cid).collection('leaders').doc(uid),
-    {'name': normalizeName(name), 'role': role, 'at': FieldValue.serverTimestamp()},
-  );
-
   /// 반 문서 `leaders` 값
   static Map<String, Object> _leadersMap(StaffRef? chief, StaffRef? treasurer, List<StaffRef> staff) => {
     'chief': chief?.name ?? '',
@@ -513,39 +508,43 @@ class RosterRepository {
     'staff': [for (final s in staff) s.toMap()],
   };
 
-  /// 출석부에서 빠지는 폰들([gone]) 중에 반장·총무·양육국으로 고른 사람이 있으면, 반 문서의 그 역할을 [to]에게 넘기거나
-  /// ([to]가 없으면) 비워요. 표시(반 목록·출석부 역할 글)와 권한이 어긋나지 않게 [batch]에 같이 넣어요.
-  /// 이름+코드로 정하던 예전 반(uid 없음)은 그대로 둬요(그 반은 관리자가 다시 고르면 바뀌어요).
-  Future<void> _passLeaders(WriteBatch batch, String cid, Set<String> gone, {Member? to}) async {
+  /// 출석부에서 빠지는 폰들([gone], uid → 이름)의 반장·총무·양육국 역할을 비운 반 문서 `leaders` 값. 바뀔 것이 없으면 null.
+  /// 이름+코드로 정하던 예전 반(uid 없음)은 이름을 준 경우에만 그 이름을 비워요.
+  static Map<String, Object>? leadersWithout(Course c, Map<String, String> gone) {
+    final names = {
+      for (final n in gone.values)
+        if (n.isNotEmpty) normalizeName(n),
+    };
+    final byName = c.chiefUid.isEmpty && c.treasurerUid.isEmpty && c.staff.isEmpty;
+    bool leaves(String uid, String name) => byName ? names.contains(normalizeName(name)) : gone.containsKey(uid);
+    StaffRef keep(String uid, String name) =>
+        leaves(uid, name) ? const StaffRef(uid: '', name: '') : StaffRef(uid: uid, name: name);
+    final chief = keep(c.chiefUid, c.chief), treasurer = keep(c.treasurerUid, c.treasurer);
+    final staff = [
+      for (final s in c.staff)
+        if (!gone.containsKey(s.uid)) s,
+    ];
+    final same =
+        chief == StaffRef(uid: c.chiefUid, name: c.chief) &&
+        treasurer == StaffRef(uid: c.treasurerUid, name: c.treasurer) &&
+        staff.length == c.staff.length;
+    return same ? null : _leadersMap(chief, treasurer, staff);
+  }
+
+  /// [leadersWithout]을 [batch]에 넣어, 표시(반 목록·출석부 역할 글)와 권한이 어긋나지 않게 해요.
+  Future<void> _clearLeaders(WriteBatch batch, String cid, Map<String, String> gone) async {
     final doc = await _course(cid).get(const GetOptions(source: Source.server));
     final data = doc.data();
     if (data == null) return;
-    final c = Course.fromMap(cid, data);
-    final next = to == null ? null : StaffRef(uid: to.uid, name: to.name);
-    StaffRef? pass(String uid, String name) =>
-        uid.isEmpty ? null : (gone.contains(uid) ? next : StaffRef(uid: uid, name: name));
-    final chief = pass(c.chiefUid, c.chief), treasurer = pass(c.treasurerUid, c.treasurer);
-    final staff = <StaffRef>[
-      for (final s in c.staff)
-        if (pass(s.uid, s.name) case final r? when r.uid != chief?.uid && r.uid != treasurer?.uid) r,
-    ];
-    // 같은 사람이 두 번 들어가지 않게 (옛 폰 둘을 한 폰으로 합칠 때)
-    final seen = <String>{};
-    staff.retainWhere((s) => seen.add(s.uid));
-    final changed =
-        chief != (c.chiefUid.isEmpty ? null : StaffRef(uid: c.chiefUid, name: c.chief)) ||
-        treasurer != (c.treasurerUid.isEmpty ? null : StaffRef(uid: c.treasurerUid, name: c.treasurer)) ||
-        !listEquals(staff, c.staff);
-    if (!changed) return;
-    batch.update(_course(cid), {
-      'leaders': _leadersMap(chief, treasurer, staff),
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
-    if (next != null) {
-      final role = chief == next ? 'chief' : (treasurer == next ? 'treasurer' : 'staff');
-      if (role != 'staff' || staff.contains(next)) _grant(batch, cid, next.uid, next.name, role);
-    }
+    final leaders = leadersWithout(Course.fromMap(cid, data), gone);
+    if (leaders != null) batch.update(_course(cid), {'leaders': leaders, 'updatedAt': FieldValue.serverTimestamp()});
   }
+
+  /// 인정 문서 하나 (`leaders/{uid}`, role = chief·treasurer·staff)
+  void _grant(WriteBatch batch, String cid, String uid, String name, String role) => batch.set(
+    _course(cid).collection('leaders').doc(uid),
+    {'name': normalizeName(name), 'role': role, 'at': FieldValue.serverTimestamp()},
+  );
 
   /// 반장·총무·양육국 정하기: 출석부에서 고른 사람([chief]·[treasurer]는 없으면 null, [staff]는 여럿)에게
   /// 권한(`leaders/{uid}`)을 주고, 그 밖의 인정은 모두 풀어요. 같은 사람을 다시 고르면(예전에 코드로 인정된 사람 포함) 권한이 그대로 이어져요.

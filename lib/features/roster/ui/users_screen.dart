@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
+import '../../../app/text/keep_all.dart';
 import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
 import '../../../core/local_storage.dart';
@@ -13,6 +14,7 @@ import '../../course/ui/course_picker_screen.dart' show CourseGroupHeader, group
 import '../../staff/logic/class_book.dart';
 import '../data/roster_repository.dart';
 import '../logic/roster_providers.dart';
+import 'link_records.dart';
 import 'member_sheet.dart';
 
 /// 사용자 관리 보기 방식. 고른 방식은 폰에 기억해요.
@@ -154,15 +156,17 @@ class _SamePersonCard extends ConsumerWidget {
     final container = ProviderScope.containerOf(context);
     final ok = await showConfirmDialog(
       context,
-      title: '${member.name} 님 기록을 이을까요?',
-      body: '예전 폰 기록을 새 폰의 빈 칸에 넣고, 예전 이름은 출석부에서 지워요. 반장·총무였다면 그 역할도 새 폰으로 넘어가요. 되돌릴 수 없어요.',
+      title: '${personName(member.name)} 기록을 이을까요?',
+      body: linkWarning('본인인지 먼저 확인해 주세요.', lostRoles(course, member.older)),
       ok: '같은 사람',
+      keepWords: true,
     );
     if (!ok || !context.mounted) return;
     final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
     try {
       await ref.read(adminRosterRepositoryProvider).giveBack(course.id, member, member.older);
-      messenger.showSnackBar(SnackBar(content: Text('${member.name} 님 기록을 이었어요. 새 폰에서 앱을 열면 보여요.')));
+      showLinked(messenger, navigator, done: '기록을 이었어요.', course: course, from: member.older);
     } catch (e) {
       // 서버에서 먼저 읽어야 해서 인터넷 없이는 못 해요
       debugPrint('기록 잇기 실패: $e');
@@ -180,7 +184,15 @@ class _SamePersonCard extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(child: MutedText(label)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w700)),
+          // 글자를 크게 쓰면 두 줄로
+          Expanded(
+            flex: 3,
+            child: KeepAllText(
+              value,
+              textAlign: TextAlign.end,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+          ),
         ],
       ),
     );
@@ -191,7 +203,7 @@ class _SamePersonCard extends ConsumerWidget {
         children: [
           const Text('같은 사람인가요?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           MutedText(
-            '${course.name}에 "${member.name}"이라는 이름이 ${member.older.length + 1}개예요',
+            '${course.name}에 "${member.name}" 이름이 ${member.older.length + 1}개예요',
             style: const TextStyle(fontSize: 13),
           ),
           const SizedBox(height: 4),

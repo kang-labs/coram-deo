@@ -5,16 +5,20 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
+import '../../../app/snacks.dart';
+import '../../../app/text/keep_all.dart';
 import '../../../app/widgets.dart';
 import '../../../core/models/course.dart';
 import '../../../core/models/course_defaults.dart';
 import '../../../core/models/course_template.dart';
 import '../../course/data/course_repository.dart';
+import '../../course/data/semester_state.dart';
 import '../../course/logic/course_providers.dart';
 import 'course_editor_screen.dart';
 import '../../roster/logic/roster_providers.dart';
 import '../../roster/ui/roster_tab.dart';
 import '../../staff/logic/class_book.dart';
+import '../../week/logic/week_providers.dart';
 import 'leaders_sheet.dart';
 
 /// 반과 학기: 새 학기, 날짜, 반 추가·편집·복사·숨기기 (양육국 탭 > 관리에서 열어요)
@@ -33,12 +37,13 @@ class AdminScreen extends ConsumerWidget {
   );
 
   Future<void> _addCourse(BuildContext context, WidgetRef ref) async {
+    if (_blockedBySemester(context, ref)) return;
     final list = ref.read(allCoursesProvider).valueOrNull ?? const <Course>[];
     // 지금 학기 반으로, 12주는 빈 날짜로 미리 만들어 둬요(1주 날짜를 넣으면 나머지가 7일씩 채워져요).
     final course = Course(
       id: ref.read(adminCourseRepositoryProvider).newId(),
       name: '',
-      semester: ref.read(semesterProvider).valueOrNull ?? 0,
+      semester: _semesterOr(ref, 0),
       order: _nextOrder(list),
       visible: false,
       weeks: List.filled(defaultWeekCount, const WeekInfo(date: '')),
@@ -47,6 +52,17 @@ class AdminScreen extends ConsumerWidget {
     );
     await openCourseEditor(context, course, isNew: true);
   }
+}
+
+/// 지금 학기 번호. 양육국 쪽이 아직 모르면 훈련생 쪽 값, 그것도 모르면 [fallback].
+int _semesterOr(WidgetRef ref, int fallback) =>
+    ref.read(staffSemesterProvider)?.semester ?? ref.read(semesterProvider).valueOrNull ?? fallback;
+
+/// 새 반에 적을 학기를 모르면 안내하고 true (반 추가·복사를 막아요)
+bool _blockedBySemester(BuildContext context, WidgetRef ref) {
+  if (!ref.read(staffSemesterUnknownProvider)) return false;
+  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('인터넷이 연결되면 할 수 있어요.')));
+  return true;
 }
 
 /// 서버 확인을 잠깐만 기다리고, 인터넷이 없으면 '나중에 올라가요' 안내 (화면이 멈추지 않게)
@@ -91,10 +107,11 @@ class _CourseAdminList extends ConsumerWidget {
         case _CourseAction.leaders:
           await showLeadersSheet(context, c);
         case _CourseAction.copy:
+          if (_blockedBySemester(context, ref)) return;
           // 항목·기록요령·일정 내용은 그대로, 기수 +1, 날짜만 비워서 다음 학기 반으로(숨김 상태).
           // 편집 > 일정표에서 1주 날짜를 넣으면 나머지 주가 7일씩 채워져요.
           // 다음 학기 = 지금 학기 + 1 (다음 학기 반을 또 복사해도 같은 학기로)
-          final current = ref.read(semesterProvider).valueOrNull ?? c.semester;
+          final current = _semesterOr(ref, c.semester);
           final copy = nextSemesterCopy(c, id: repo.newId(), semester: current + 1);
           await openCourseEditor(context, copy, isNew: true);
         case _CourseAction.toggleVisible:
@@ -119,23 +136,24 @@ class _CourseAdminList extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final courses = ref.watch(allCoursesProvider);
     // 학기 번호를 서버에서 확인하기 전에는 학기 넘기기를 막아요(모르는 값으로 넘기면 학기가 거꾸로 갈 수 있어요)
-    final known = ref.watch(semesterProvider).valueOrNull;
-    final semester = known ?? 0;
+    final known = ref.watch(staffSemesterProvider);
+    // 모르는 동안 목록을 나누는 데만 훈련생 쪽 값을 써요. 그것도 모르면 나누지 않아요
+    final semester = known?.semester ?? ref.watch(semesterProvider).valueOrNull;
     return courses.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => EmptyState(icon: LucideIcons.cloudOff, title: '반 목록을 못 불러왔어요', message: '$e'),
       data: (list) {
         final next = [
           for (final c in list)
-            if (c.semester > semester) c,
+            if (semester != null && c.semester > semester) c,
         ];
         final now = [
           for (final c in list)
-            if (c.semester == semester) c,
+            if (semester == null || c.semester == semester) c,
         ];
         final past = [
           for (final c in list)
-            if (c.semester < semester) c,
+            if (semester != null && c.semester < semester) c,
         ];
         // 지금 학기 반 출석부를 미리 받아 둬요 (열 때 바로 보이게)
         if (known != null) ref.watch(adminPrefetchProvider([for (final c in now) c.id].join(',')));
@@ -153,11 +171,11 @@ class _CourseAdminList extends ConsumerWidget {
           padding: AppLayout.listPadding(context, bottom: 96),
           children: [
             if (known != null)
-              _SemesterCard(semester: semester, current: now, next: next, all: list)
+              _SemesterCard(state: known, current: now, next: next, all: list)
             else
               const MutedText('학기 정보를 확인하는 중이에요. 인터넷 연결을 확인해 주세요.'),
             if (next.isNotEmpty) ...[header('다음 학기 (준비 중, 사람들에게 아직 안 보여요)'), for (final c in next) card(c)],
-            header('지금 학기'),
+            if (semester != null) header('지금 학기') else const SizedBox(height: 16),
             if (now.isEmpty) const MutedText('지금 학기 반이 없어요. 아래 버튼으로 반을 추가해 주세요.') else for (final c in now) card(c),
             if (past.isNotEmpty) ...[header('지난 학기'), for (final c in past) card(c)],
           ],
@@ -234,14 +252,17 @@ class _AdminCourseCard extends StatelessWidget {
   }
 }
 
-/// 학기 넘기기: 다음 학기 반이 없으면 '다음 학기 준비하기', 있으면 '새 학기 시작하기'
+/// 학기 넘기기: 다음 학기 반이 없으면 '다음 학기 준비하기', 있으면 '새 학기 시작하기'.
+/// 훈련 중이면 '훈련 종료하기', 방학이면 '훈련 다시 열기'도.
 class _SemesterCard extends ConsumerWidget {
-  const _SemesterCard({required this.semester, required this.current, required this.next, required this.all});
+  const _SemesterCard({required this.state, required this.current, required this.next, required this.all});
 
-  final int semester;
+  final SemesterState state;
   final List<Course> current;
   final List<Course> next;
   final List<Course> all;
+
+  int get semester => state.semester;
 
   Future<void> _prepare(BuildContext context, WidgetRef ref) async {
     final ok = await showConfirmDialog(
@@ -280,19 +301,55 @@ class _SemesterCard extends ConsumerWidget {
     );
   }
 
+  Future<void> _end(BuildContext context, WidgetRef ref) async {
+    final today = ref.read(todayProvider);
+    final left = current.where((c) => c.classDates.nonNulls.any((d) => d.isAfter(today))).length;
+    final ok = await showConfirmDialog(
+      context,
+      title: '훈련을 종료할까요?',
+      caution: '모든 반(${current.length}개)이 한꺼번에 끝나요.',
+      cautionMore: left == 0 ? null : '아직 훈련이 남은 반이 $left개 있어요.',
+      body: '반장·총무 권한도 함께 끝나요.\n새 학기 전까지 다시 열 수 있어요.',
+      ok: '종료하기',
+    );
+    if (ok && context.mounted) await _SemesterSwitch.of(context, ref).end(state);
+  }
+
+  Future<void> _reopen(BuildContext context, WidgetRef ref) async {
+    final ok = await showConfirmDialog(
+      context,
+      title: '훈련을 다시 열까요?',
+      body: '모든 반이 다시 열려요.\n반장·총무 권한도 돌아와요.',
+      ok: '다시 열기',
+      keepWords: true,
+    );
+    if (ok && context.mounted) await _SemesterSwitch.of(context, ref).reopen();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final vacation = state.onVacation;
     return SoftCard(
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const CardHeader(icon: LucideIcons.calendarSync, title: '학기 넘기기', tone: Tone.warm),
+          CardHeader(
+            icon: LucideIcons.calendarSync,
+            title: '학기 넘기기',
+            tone: Tone.warm,
+            trailing: vacation ? const TinyBadge('방학', tone: Tone.warm, ink: true) : const TinyBadge('훈련 중', ink: true),
+          ),
           const SizedBox(height: 8),
           MutedText(
-            next.isEmpty
-                ? '${semester == 0 ? '아직 학기를 넘긴 적이 없어요' : '지금은 $semester번째 학기예요'}. 먼저 다음 학기 반을 만들고 날짜를 넣은 뒤 새 학기를 시작해요.'
-                : "다음 학기 반 날짜를 다 넣었으면 새 학기를 시작해요. 빠진 반은 반 메뉴의 '다음 기수로 복사'로 더해요.",
+            next.isNotEmpty
+                ? '다음 학기 반이 준비됐어요.'
+                : vacation
+                ? '다음 학기 반을 준비해 주세요.'
+                : semester == 0
+                ? '아직 학기를 넘긴 적이 없어요.'
+                : '지금은 $semester번째 학기예요.',
+            keepWords: true,
             style: const TextStyle(fontSize: 13),
           ),
           const SizedBox(height: 12),
@@ -300,17 +357,74 @@ class _SemesterCard extends ConsumerWidget {
             OutlinedButton.icon(
               onPressed: current.isEmpty ? null : () => _prepare(context, ref),
               icon: const Icon(LucideIcons.copy),
-              label: const Text('다음 학기 준비하기'),
+              label: const KeepAllText('다음 학기 준비하기'),
             )
           else
             FilledButton.icon(
               onPressed: () => _start(context, ref),
               icon: const Icon(LucideIcons.play),
-              label: const Text('새 학기 시작하기'),
+              label: const KeepAllText('새 학기 시작하기'),
+            ),
+          const SizedBox(height: 8),
+          if (vacation)
+            TextButton.icon(
+              onPressed: () => _reopen(context, ref),
+              icon: const Icon(LucideIcons.rotateCcw),
+              label: const KeepAllText('훈련 다시 열기'),
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: current.isEmpty ? null : () => _end(context, ref),
+              icon: const Icon(LucideIcons.circleStop),
+              label: const KeepAllText('훈련 종료하기'),
             ),
         ],
       ),
     );
+  }
+}
+
+/// 훈련 종료와 다시 열기. 아래 알림의 '실행 취소'는 화면을 나간 뒤에도 눌리므로, 필요한 것을 미리 잡아 둬요.
+class _SemesterSwitch {
+  _SemesterSwitch.of(BuildContext context, WidgetRef ref)
+    : _repo = ref.read(adminCourseRepositoryProvider),
+      _messenger = ScaffoldMessenger.of(context),
+      _navigator = Navigator.of(context);
+
+  final CourseRepository _repo;
+  final ScaffoldMessengerState _messenger;
+  final NavigatorState _navigator;
+
+  Future<void> end(SemesterState now) => _write(
+    () => _repo.endSemester(now),
+    failTitle: '종료하지 못했어요',
+    done: (confirmed) =>
+        actionSnackBar(_navigator.context, confirmed ? '훈련을 종료했어요.' : '연결되면 종료돼요.', label: '실행 취소', onPressed: reopen),
+  );
+
+  Future<void> reopen() => _write(
+    _repo.reopenSemester,
+    failTitle: '다시 열지 못했어요',
+    done: (confirmed) => SnackBar(content: KeepAllText(confirmed ? '훈련을 다시 열었어요.' : '연결되면 다시 열려요.')),
+  );
+
+  Future<void> _write(
+    Future<void> Function() write, {
+    required String failTitle,
+    required SnackBar Function(bool confirmed) done,
+  }) async {
+    try {
+      final confirmed = await CourseRepository.confirmedWithin(write());
+      if (!_messenger.mounted || !_navigator.mounted) return;
+      _messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(done(confirmed));
+    } on FirebaseException catch (e) {
+      debugPrint('$failTitle: $e');
+      if (_navigator.mounted) {
+        await showInfoDialog(_navigator.context, title: failTitle, body: '양육국 로그인을 확인하고 다시 해 주세요.', keepWords: true);
+      }
+    }
   }
 }
 

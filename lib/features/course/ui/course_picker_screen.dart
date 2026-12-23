@@ -201,7 +201,7 @@ class _CourseCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(c.name, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                MutedText('${c.scheduleLabel} 수업', style: const TextStyle(fontSize: 13)),
+                MutedText('${c.scheduleLabel} 훈련', style: const TextStyle(fontSize: 13)),
               ],
             ),
           ),

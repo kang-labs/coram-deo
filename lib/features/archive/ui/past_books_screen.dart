@@ -3,8 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/layout.dart';
+import '../../../app/text/keep_all.dart';
 import '../../../app/widgets.dart';
-import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
 import '../../course/logic/course_providers.dart';
 import '../../record/logic/record_providers.dart';
@@ -47,8 +47,15 @@ class PastBooksScreen extends ConsumerWidget {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(c.fullTitle, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                            MutedText(_periodLabel(c), style: const TextStyle(fontSize: 13)),
+                            if (books[i].justEnded) ...[
+                              const TinyBadge('방금 마친 훈련', ink: true),
+                              const SizedBox(height: 4),
+                            ],
+                            KeepAllText(
+                              courseTitle(c),
+                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                            ),
+                            MutedText(coursePeriod(c), keepWords: true, style: const TextStyle(fontSize: 13)),
                           ],
                         ),
                       ),
@@ -62,8 +69,9 @@ class PastBooksScreen extends ConsumerWidget {
   }
 }
 
-/// 기간 글 (예: 2026.9.13 ~ 12.6 · 12주)
-String _periodLabel(Course c) {
+/// 기간 글 (예: 2026.9.12 ~ 11.28 · 12주)
+String coursePeriod(Course c) {
+  String md(DateTime d) => '${d.month}.${d.day}';
   final dates = c.classDates.nonNulls.toList();
   if (dates.isEmpty) return '${c.weeks.length}주';
   final first = dates.first, last = dates.last;

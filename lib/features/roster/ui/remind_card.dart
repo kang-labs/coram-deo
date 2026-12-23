@@ -8,13 +8,14 @@ import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
 import '../../notice/data/push_service.dart';
 import '../../notice/logic/notice_providers.dart';
+import '../../course/logic/course_providers.dart';
 import '../../staff/logic/class_book.dart';
 import '../../week/logic/week_providers.dart';
 import '../data/roster_repository.dart';
 import '../logic/roster_providers.dart';
 
 /// 그 주 출석을 아직 안 적은 사람과 '등록 알림 보내기' (반장·총무, 양육국).
-/// 출석 칸이 없는 반이면 아무것도 안 보여요.
+/// 출석 칸이 없는 반이거나 방학이면 아무것도 안 보여요.
 class RemindCard extends ConsumerStatefulWidget {
   const RemindCard({super.key, required this.course, required this.week, required this.members, required this.manage});
 
@@ -60,7 +61,11 @@ class _RemindCardState extends ConsumerState<RemindCard> {
 
   @override
   Widget build(BuildContext context) {
-    if (attendPart(widget.course) == null) return const SizedBox.shrink();
+    // 양육국은 인터넷 없이 끝낸 것도 바로 아는 쪽을 봐요
+    final vacation = widget.manage
+        ? ref.watch(staffSemesterProvider)?.onVacation
+        : ref.watch(vacationProvider).valueOrNull;
+    if ((vacation ?? false) || attendPart(widget.course) == null) return const SizedBox.shrink();
     final me = ref.watch(memberUidProvider).valueOrNull;
     final to = [
       for (final m in unregistered(widget.course, widget.members, widget.week, ref.watch(todayProvider)))

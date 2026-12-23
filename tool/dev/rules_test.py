@@ -78,6 +78,16 @@ def put(path: str, fields: dict, tok: str, server_time: str | None = None) -> in
     return req("POST", f"{BASE}:commit", tok, {"writes": [write]})
 
 
+def patch(path: str, tok: str, set_: dict | None = None, delete: tuple = (), server_time: str | None = None) -> int:
+    """앱의 update()처럼 있는 문서의 고른 칸만 바꾸거나([set_]) 지워요([delete])."""
+    write = {"update": {"name": f"projects/{PROJECT}/databases/(default)/documents/{path}",
+                        "fields": {k: val(v) for k, v in (set_ or {}).items()}},
+             "updateMask": {"fieldPaths": [*(set_ or {}), *delete]}, "currentDocument": {"exists": True}}
+    if server_time:
+        write["updateTransforms"] = [{"fieldPath": server_time, "setToServerValue": "REQUEST_TIME"}]
+    return req("POST", f"{BASE}:commit", tok, {"writes": [write]})
+
+
 def get(path: str, tok: str) -> int:
     return req("GET", f"{BASE}/{path}", tok)
 
@@ -101,8 +111,126 @@ def check(label: str, got: int, ok: bool) -> None:
     print(f"{'통과' if passed else '실패'}  {label}  (응답 {got}, 기대 {'허용' if ok else '거절'})")
 
 
+ENDED = ("endedSemester", "endedAt")
+
+
+def end(semester: int, tok: str) -> int:
+    return patch("config/app", tok, {"endedSemester": semester}, server_time="endedAt")
+
+
+def reopen(tok: str) -> int:
+    return patch("config/app", tok, delete=ENDED)
+
+
+def vacation() -> None:
+    """훈련 종료·다시 열기와, 그에 따라 멈췄다 돌아오는 반장·총무 권한"""
+    google = lambda uid: token(uid, f"{uid}@gmail.com", True, "google.com")  # noqa: E731
+    admin = token("adm", ADMIN_EMAIL, True, "google.com")
+    member, director, stranger = google("vmem"), google("vdir"), google("vstr")
+    trainee = token("v1")
+    leaders = {"chief": token("v2"), "treasurer": token("v3"), "staff": token("v4")}
+    app = "config/app"
+    remind = {"by": "홍길동", "count": 1}
+    assert put("staff/vmem", {"name": "김국원", "email": "vmem@gmail.com", "role": "member"}, OWNER, "at") == 200
+    assert put("staff/vdir", {"name": "박국장", "email": "vdir@gmail.com", "role": "director"}, OWNER, "at") == 200
+    old = {k: v for k, v in COURSE.items() if k != "semester"}
+    for cid, course in {"v": COURSE, "vold": old, "vnext": {**COURSE, "semester": 1}}.items():
+        assert put(f"courses/{cid}", course, OWNER) == 200
+        assert put(f"courses/{cid}/members/v1", {"name": "이순신", "record": {}}, OWNER, "updatedAt") == 200
+        for role, tok in leaders.items():
+            uid = {"chief": "v2", "treasurer": "v3", "staff": "v4"}[role]
+            assert put(f"courses/{cid}/leaders/{uid}", {"name": "홍길동", "role": role}, OWNER, "at") == 200
+
+    week = 0
+
+    def can_lead(when: str, cid: str, ok: bool) -> None:
+        nonlocal week
+        for role, tok in leaders.items():
+            week += 1  # 같은 주는 1시간에 한 번만 보낼 수 있어서 매번 다른 주로
+            check(f"{when}: {cid} {role} 사람 목록", list_(f"courses/{cid}/members", tok), ok)
+            check(f"{when}: {cid} {role} 고친 칸 목록", list_(f"courses/{cid}/fixes", tok), ok)
+            check(f"{when}: {cid} {role} 알림 남기기", put(f"courses/{cid}/reminds/{week}", remind, tok, "at"), ok)
+            check(f"{when}: {cid} {role} 알림 때 읽기", get(f"courses/{cid}/reminds/{week}", tok), ok)
+        check(f"{when}: {cid} 반장 한 사람 기록", get(f"courses/{cid}/members/v1", leaders["chief"]), ok)
+
+    def others(when: str) -> None:
+        check(f"{when}: 훈련생 내 기록 읽기", get("courses/v/members/v1", trainee), True)
+        check(f"{when}: 훈련생 내 기록 올리기", put("courses/v/members/v1", {"name": "이순신", "record": {}}, trainee, "updatedAt"), True)
+        check(f"{when}: 훈련생 사람 목록", list_("courses/v/members", trainee), False)
+        check(f"{when}: 국원 사람 목록", list_("courses/v/members", member), True)
+        check(f"{when}: 국원 출석부 고치기", put("courses/v/fixes/v1", {"cells": {}}, member, "updatedAt"), True)
+        check(f"{when}: 반장 내 인정 문서 읽기(남아 있음)", get("courses/v/leaders/v2", leaders["chief"]), True)
+
+    # 설정 문서가 아직 없음 = 0학기, 훈련 중 (지금 실제 서버 상태)
+    can_lead("문서 없음", "v", True)
+    can_lead("문서 없음", "vold", True)
+    can_lead("문서 없음", "vnext", False)
+    first = {"semester": 0, "endedSemester": 0}
+    for who, tok in {"훈련생": trainee, "반장": leaders["chief"], "총무": leaders["treasurer"], "모르는 구글": stranger}.items():
+        check(f"{who}: 처음 종료", put(app, first, tok, "endedAt"), False)
+    check("국원: 문서 없는데 다시 열기", reopen(member), False)
+    check("국원: 처음 종료를 1학기로", put(app, {"semester": 1, "endedSemester": 1}, member, "endedAt"), False)
+    check("국원: 처음 종료에 끝낸 때 없음", put(app, first, member), False)
+    check("국원: 처음 종료에 때를 직접 넣기", put(app, {**first, "endedAt": {"ts": "2026-01-01T00:00:00Z"}}, member), False)
+    check("국원: 처음 종료에 모르는 필드", put(app, {**first, "x": 1}, member, "endedAt"), False)
+    check("국원: 처음 종료에 글자", put(app, {**first, "endedSemester": "0"}, member, "endedAt"), False)
+    check("국원: 처음 종료에 학기 없음", put(app, {"endedSemester": 0}, member, "endedAt"), False)
+    check("국원: 다른 설정 문서 만들기", put("config/other", first, member, "endedAt"), False)
+    check("국원: 처음 종료 (문서 만들기)", put(app, first, member, "endedAt"), True)
+    can_lead("0학기 방학", "v", False)
+    can_lead("0학기 방학", "vold", False)
+    others("0학기 방학")
+    for who, tok in {"훈련생": trainee, "반장": leaders["chief"], "총무": leaders["treasurer"], "모르는 구글": stranger}.items():
+        check(f"{who}: 다시 열기", reopen(tok), False)
+    check("국원: 끝낸 학기만 지우기", patch(app, member, delete=("endedSemester",)), False)
+    check("국원: 끝낸 때만 지우기", patch(app, member, delete=("endedAt",)), False)
+    check("국원: 다시 열며 학기 바꾸기", patch(app, member, {"semester": 5}, delete=ENDED), False)
+    check("국원: 다시 열며 모르는 필드", patch(app, member, {"x": 1}, delete=ENDED), False)
+    check("국원: 설정 문서 지우기", req("DELETE", f"{BASE}/{app}", member), False)
+    check("국원: 다시 열기", reopen(member), True)
+    can_lead("다시 연 뒤", "v", True)
+    can_lead("다시 연 뒤", "vold", True)
+    others("다시 연 뒤")
+    check("국원: 열려 있는데 또 열기", reopen(member), False)
+    check("국원: 처음 종료로 만든 문서에서 또 종료", end(0, member), True)
+    check("국원: 방학에 1학기 시작하며 방학 표시 남기기", put(app, {"semester": 1, "endedSemester": 0}, member, "startedAt"), False)
+    check("국원: 방학에 2학기로 건너뛰기", put(app, {"semester": 2}, member, "startedAt"), False)
+    check("훈련생: 방학에 새 학기", put(app, {"semester": 1}, trainee, "startedAt"), False)
+    check("국원: 방학에 새 학기 시작", put(app, {"semester": 1}, member, "startedAt"), True)
+    can_lead("1학기", "vnext", True)
+    can_lead("1학기", "v", False)
+    can_lead("1학기", "vold", False)
+
+    # 1학기: 시작한 때(startedAt)가 있는 문서
+    for who, tok in {"훈련생": trainee, "반장": leaders["chief"], "모르는 구글": stranger}.items():
+        check(f"{who}: 1학기 종료", end(1, tok), False)
+    check("국원: 지난 학기 번호로 종료", end(0, member), False)
+    check("국원: 다음 학기 번호로 종료", end(2, member), False)
+    check("국원: 끝낸 학기가 글자", patch(app, member, {"endedSemester": "1"}, server_time="endedAt"), False)
+    check("국원: 끝낸 때가 글자", patch(app, member, {"endedSemester": 1, "endedAt": "x"}), False)
+    check("국원: 끝낸 때 없이 종료", patch(app, member, {"endedSemester": 1}), False)
+    check("국원: 종료하며 학기 바꾸기", patch(app, member, {"semester": 2, "endedSemester": 2}, server_time="endedAt"), False)
+    check("국원: 종료하며 모르는 필드", patch(app, member, {"endedSemester": 1, "x": 1}, server_time="endedAt"), False)
+    check("국원: 종료하며 시작한 때 지우기", put(app, {"semester": 1, "endedSemester": 1}, member, "endedAt"), False)
+    check("국장: 1학기 종료", end(1, director), True)
+    can_lead("1학기 방학", "vnext", False)
+    can_lead("1학기 방학", "v", False)
+    check("관리자: 1학기 다시 열기", reopen(admin), True)
+    can_lead("1학기 다시 연 뒤", "vnext", True)
+    check("관리자: 1학기 종료", end(1, admin), True)
+    check("국원: 시작한 때가 글자", put(app, {"semester": 2, "startedAt": "x"}, member), False)
+    check("국원: 방학에 2학기 시작", put(app, {"semester": 2}, member, "startedAt"), True)
+    can_lead("2학기", "vnext", False)
+
+    # 뒤의 확인은 설정 문서가 없는 처음 상태에서 시작해요
+    assert req("DELETE", f"{BASE}/{app}", OWNER) == 200
+    for uid in ("vmem", "vdir"):
+        assert req("DELETE", f"{BASE}/staff/{uid}", OWNER) == 200
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
+    vacation()
     # 준비: 반·코드 (규칙 건너뛰기)
     assert put("courses/c1", COURSE, OWNER) == 200
     assert put("courses/c1/private/codes", {"code": "1234"}, OWNER) == 200
@@ -197,6 +325,7 @@ def main() -> None:
     check("관리자: 학기 1로 시작", put("config/app", {"semester": 1}, admin, "startedAt"), True)
     check("관리자: 학기 건너뛰기(3)", put("config/app", {"semester": 3}, admin, "startedAt"), False)
     check("관리자: 학기 2로", put("config/app", {"semester": 2}, admin, "startedAt"), True)
+    check("지난 학기 반장: 반 사람 목록 읽기", list_("courses/c1/members", u2), False)
 
     # 양육국: 국장·국원 (구글 로그인 uid)
     def google(uid: str) -> str:
@@ -233,6 +362,10 @@ def main() -> None:
     check("국원: 새 학기", put("config/app", {"semester": 3}, mb, "startedAt"), True)
     check("국원: 학기 건너뛰기", put("config/app", {"semester": 9}, mb, "startedAt"), False)
     check("국원: 반 옮기기", put("courses/c1/moves/u7", mv, mb, "at"), True)
+    # 아래 반장 확인은 지금 학기(3) 반에서 해요
+    for cid, course in {"c1": cleared, "c2": {**COURSE, "name": "양육B반"}}.items():
+        assert put(f"courses/{cid}", {**course, "semester": 3}, OWNER) == 200
+    check("지금 학기 반장: 반 사람 목록 읽기", list_("courses/c1/members", u2), True)
 
     fix = {"cells": {"6": {"attend": {"att": {"v": "o", "by": "김국원", "at": 1, "old": "x"}}}}}
     check("국원: 출석부 고치기", put("courses/c1/fixes/u1", fix, mb, "updatedAt"), True)

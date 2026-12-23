@@ -14,7 +14,7 @@ void main() {
     expect(validateCourse(ok.copyWith(name: '  ')), contains('반 이름'));
     expect(validateCourse(ok.copyWith(name: 'a' * (CourseLimits.name + 1))), contains('${CourseLimits.name}자'));
     expect(validateCourse(ok.copyWith(term: 'a' * (CourseLimits.term + 1))), contains('기수'));
-    expect(validateCourse(ok.copyWith(time: 'a' * (CourseLimits.time + 1))), contains('수업 시간'));
+    expect(validateCourse(ok.copyWith(time: 'a' * (CourseLimits.time + 1))), contains('훈련 시간'));
     expect(validateCourse(ok.copyWith(guide: 'a' * (CourseLimits.guide + 1))), contains('기록요령'));
     expect(
       validateCourse(

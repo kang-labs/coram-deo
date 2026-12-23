@@ -35,6 +35,9 @@ String weekdayLabel(int weekday) => weekdayLabels[(weekday - 1) % 7];
 /// 'M/d(요일)'
 String mdw(DateTime d) => '${md(d)}(${weekdayLabel(d.weekday)})';
 
+/// 그 순간의 한국 날짜 (폰 시간대와 상관없이). 훈련 날짜가 한국 날짜라서 서버 시각과 견줄 때 써요.
+DateTime koreanDate(DateTime at) => dateOnly(at.toUtc().add(const Duration(hours: 9)));
+
 /// 날짜 더하기 (시간대 영향 없이)
 DateTime addDays(DateTime d, int days) => DateTime.utc(d.year, d.month, d.day + days);
 

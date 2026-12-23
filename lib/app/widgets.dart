@@ -4,4 +4,5 @@ library;
 export 'theme.dart' show AppPaletteContext;
 export 'widgets/badges.dart';
 export 'widgets/cards.dart';
+export 'widgets/count_row.dart';
 export 'widgets/inputs.dart';

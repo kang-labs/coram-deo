@@ -261,7 +261,7 @@ class _BasicSection extends StatelessWidget {
           hint: '예: 22기 2학기',
           maxLength: CourseLimits.term,
         ),
-        const SheetLabel('수업 요일'),
+        const SheetLabel('훈련 요일'),
         SelectPills<int>(
           options: SelectPills.simple({for (var w = 1; w <= 7; w++) w: weekdayLabel(w)}),
           selected: d.weekday,
@@ -270,7 +270,7 @@ class _BasicSection extends StatelessWidget {
         const SizedBox(height: 16),
         editorField(
           'time$gen',
-          '수업 시간',
+          '훈련 시간',
           d.time,
           (v) => onChanged(d.copyWith(time: v)),
           hint: '예: 18:00',
@@ -486,7 +486,7 @@ class _ScheduleSectionState extends State<_ScheduleSection> {
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text(
-                    '1주 날짜가 ${weekdayLabel(first.weekday)}요일이에요. 수업 요일(${weekdayLabel(d.weekday)})과 달라요.',
+                    '1주 날짜가 ${weekdayLabel(first.weekday)}요일이에요. 훈련 요일(${weekdayLabel(d.weekday)})과 달라요.',
                     style: TextStyle(color: p.danger, fontSize: 13),
                   ),
                 ),

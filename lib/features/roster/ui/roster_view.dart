@@ -240,7 +240,7 @@ class _RosterViewState extends ConsumerState<RosterView> {
                   const MutedText('휴강이거나 아직 시작 전이라 점수를 빼지 않아요', style: TextStyle(fontSize: 13))
                 else if (missing > 0)
                   MutedText(
-                    phase == WeekPhase.ended ? '안 적은 칸 $missing개는 안 한 것으로 빼요' : '안 적은 칸이 $missing개 있어요. 수업날이 지나면 빼요',
+                    phase == WeekPhase.ended ? '안 적은 칸 $missing개는 안 한 것으로 빼요' : '안 적은 칸이 $missing개 있어요. 훈련날이 지나면 빼요',
                     style: const TextStyle(fontSize: 13),
                   ),
               ],

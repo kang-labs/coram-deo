@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/models/course.dart';
 import '../../../core/models/course_defaults.dart' show defaultWeekCount;
+import 'semester_state.dart';
 
 /// Firestore `courses/{id}` 읽기·쓰기. 읽기는 누구나, 쓰기는 관리자와 양육국만(firestore.rules).
 /// 안드로이드는 오프라인 캐시가 기본으로 켜져 있어서, 한 번 받은 반은 인터넷 없이도 보여요.
@@ -15,17 +16,42 @@ class CourseRepository {
 
   CollectionReference<Map<String, dynamic>> get _col => _db.collection('courses');
 
-  /// 앱 전체 설정 문서. `semester` = 지금 학기 번호 (없으면 0).
+  /// 앱 전체 설정 문서 ([SemesterState]). 문서가 없으면 0학기, 훈련 중.
   DocumentReference<Map<String, dynamic>> get _config => _db.collection('config').doc('app');
 
-  /// 지금 학기 번호. 서버에 문서가 없으면 0, 형식이 다르면 0.
-  /// 아직 모르면 null: 오프라인 캐시에 없어서 '없다'고만 나온 경우, 이 폰이 쓴 값을 서버가 아직 확인 안 한 경우.
-  /// (모르는 값을 0으로 믿으면 반이 잘못 풀리거나, 관리자가 학기를 거꾸로 돌릴 수 있어요)
-  Stream<int?> watchSemester() => _config.snapshots(includeMetadataChanges: true).map((d) {
-    if (d.metadata.hasPendingWrites || (!d.exists && d.metadata.isFromCache)) return null;
-    final v = d.data()?['semester'];
-    return v is num && v.isFinite ? v.toInt() : 0;
-  });
+  /// 지금 학기와 방학 여부. 아직 모르면 null ([SemesterState.of]).
+  Stream<SemesterState?> watchSemesterState() {
+    // 서버에 문서가 없다고 한 번 확인했으면, 그 뒤 연결이 끊겨도 그대로 믿어요
+    var missing = false;
+    return _config.snapshots(includeMetadataChanges: true).map((d) {
+      final fromCache = d.metadata.isFromCache;
+      if (d.exists) {
+        missing = false;
+      } else if (!fromCache) {
+        missing = true;
+      }
+      return SemesterState.of(
+        d.data(),
+        fromCache: fromCache,
+        pending: d.metadata.hasPendingWrites,
+        knownMissing: missing,
+      );
+    }).distinct();
+  }
+
+  /// 지금 학기 번호만. 아직 모르면 null.
+  Stream<int?> watchSemester() => watchSemesterState().map((s) => s?.semester).distinct();
+
+  /// 훈련 종료: 모든 반이 방학으로 바뀌고 반장·총무 권한도 멈춰요(firestore.rules의 isLeader). 학기 번호는 그대로예요.
+  /// 문서가 아직 없으면(학기를 넘긴 적 없음) 만들어요.
+  Future<void> endSemester(SemesterState now) {
+    final ended = {'endedSemester': now.semester, 'endedAt': FieldValue.serverTimestamp()};
+    return now.exists ? _config.update(ended) : _config.set({'semester': now.semester, ...ended});
+  }
+
+  /// 훈련 다시 열기 (종료의 실행 취소도 같아요)
+  Future<void> reopenSemester() =>
+      _config.update({'endedSemester': FieldValue.delete(), 'endedAt': FieldValue.delete()});
 
   /// 모든 반 (순서대로). 반 수가 적어서 숨김 거르기는 앱에서 해요(복합 색인 없이).
   /// 읽을 수 없는 문서 하나는 건너뛰어요 — 목록 전체가 안 보이는 일이 없게.
@@ -75,6 +101,7 @@ class CourseRepository {
 
   /// 새 학기 시작: 학기 번호를 올리고, 새 학기 반은 열고 나머지는 숨겨요.
   /// 예전 앱(학기를 모르는 앱)에서도 새 학기 반만 보이게 visible도 같이 바꿔요.
+  /// 설정 문서를 통째로 새로 써서 방학도 저절로 끝나요.
   Future<void> startSemester(List<Course> all, int semester) {
     final batch = _db.batch();
     for (final c in all) {

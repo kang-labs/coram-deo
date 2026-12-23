@@ -43,7 +43,7 @@ final pickedWeekProvider = StateProvider<int?>((ref) {
   return null;
 });
 
-/// 주차별 수업 날짜 목록. 내용으로 비교해서, 반 문서가 다시 와도 날짜가 같으면 아래 provider가 다시 계산하지 않아요.
+/// 주차별 훈련 날짜 목록. 내용으로 비교해서, 반 문서가 다시 와도 날짜가 같으면 아래 provider가 다시 계산하지 않아요.
 @immutable
 class ClassDates {
   const ClassDates(this.dates);
@@ -59,7 +59,7 @@ class ClassDates {
   int get hashCode => Object.hashAll(dates);
 }
 
-/// 지금 반의 주차별 수업 날짜
+/// 지금 반의 주차별 훈련 날짜
 final classDatesProvider = Provider<ClassDates>((ref) {
   final dates = ref.watch(currentCourseProvider.select((c) => c.valueOrNull?.classDates));
   return dates == null ? ClassDates.empty : ClassDates(dates);

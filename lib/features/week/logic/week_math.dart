@@ -1,18 +1,19 @@
-/// 주차 계산 (순수 Dart). 한 주 = 그 주 수업날로 끝나는 7일.
+/// 주차 계산 (순수 Dart). 한 주 = 그 주 훈련날로 끝나는 7일.
 library;
 
 import '../../../core/dates.dart';
+import '../../../core/models/course.dart' show WeekInfo;
 
 /// 한 주의 날 수
 const daysPerWeek = 7;
 
-/// N주차 범위: (수업 날짜 − 6일) ~ (수업 날짜)
+/// N주차 범위: (훈련 날짜 − 6일) ~ (훈련 날짜)
 ({DateTime start, DateTime end}) weekRange(DateTime classDate) {
   final end = dateOnly(classDate);
   return (start: addDays(end, -(daysPerWeek - 1)), end: end);
 }
 
-/// 그 주 i번째 날 (0 = 첫날, 6 = 수업날)
+/// 그 주 i번째 날 (0 = 첫날, 6 = 훈련날)
 DateTime dayOfWeek(DateTime classDate, int index) => addDays(weekRange(classDate).start, index);
 
 /// 그 주에서 [day]가 몇 번째 날인지 (0~6). 그 주가 아니면 null.
@@ -37,7 +38,18 @@ int? currentWeekIndex(List<DateTime?> classDates, DateTime today) {
   return lastDated ?? 0;
 }
 
-/// 오늘이 실제로 그 주 범위(수업날−6 ~ 수업날) 안에 있는 주차 순번. 없으면 null ('이번 주' 표시용).
+/// [day]까지 실제로 훈련한 마지막 주차 순번(0부터): 훈련날이 [day]이거나 그 전인 주 중 마지막.
+/// 휴강과 날짜 없는 주는 훈련한 주가 아니라 건너뛰어요. 한 번도 안 했으면 0(1주), 주가 없으면 null.
+int? lastHeldWeekIndex(List<WeekInfo> weeks, DateTime day) {
+  if (weeks.isEmpty) return null;
+  final last = weeks.lastIndexWhere((w) {
+    final d = w.classDate;
+    return d != null && !w.off && !isFutureDay(d, day);
+  });
+  return last < 0 ? 0 : last;
+}
+
+/// 오늘이 실제로 그 주 범위(훈련날−6 ~ 훈련날) 안에 있는 주차 순번. 없으면 null ('이번 주' 표시용).
 int? weekIndexContaining(List<DateTime?> classDates, DateTime today) {
   for (var i = 0; i < classDates.length; i++) {
     final d = classDates[i];

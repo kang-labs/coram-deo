@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../text/keep_all.dart';
 import '../theme.dart';
 import 'badges.dart';
 
@@ -70,7 +71,7 @@ class CardHeader extends StatelessWidget {
         IconBubble(icon: icon, tone: tone, size: 36),
         const SizedBox(width: 12),
         Expanded(
-          child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          child: KeepAllText(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         ),
         ?trailing,
       ],
@@ -99,19 +100,7 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              width: 104,
-              height: 104,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [p.primarySoft, p.accentSoft],
-                ),
-              ),
-              child: Icon(icon, size: 44, color: p.primary),
-            ),
+            IconCircle(icon: icon),
             const SizedBox(height: 24),
             Text(title, style: textTheme.titleLarge, textAlign: TextAlign.center),
             const SizedBox(height: 8),
@@ -124,6 +113,33 @@ class EmptyState extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// 안내 화면 위의 큰 동그라미 아이콘
+class IconCircle extends StatelessWidget {
+  const IconCircle({super.key, required this.icon, this.size = 104});
+
+  final IconData icon;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.palette;
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [p.primarySoft, p.accentSoft],
+        ),
+      ),
+      // 104일 때 44 (가로 화면에서 줄여도 같은 비율)
+      child: Icon(icon, size: size * 44 / 104, color: p.primary),
     );
   }
 }
