@@ -45,11 +45,17 @@ final selectedCourseOutdatedProvider = Provider<bool>((ref) {
 
 /// 지금 고른 반. 고른 반이 없거나 지워졌으면 null.
 /// 받을 때마다 폰에 사본을 남겨서, 나중에 지난 출석부로 볼 수 있게 해요.
-final currentCourseProvider = StreamProvider<Course?>((ref) {
+/// 서버 답이 오기 전에는 그 사본을 먼저 보여 줘요(인터넷이 느려도 '반을 찾을 수 없어요'가 안 나오게).
+final currentCourseProvider = StreamProvider<Course?>((ref) async* {
   final id = ref.watch(selectedCourseIdProvider);
-  if (id == null) return Stream.value(null);
   final store = ref.watch(localStoreProvider);
-  return ref.watch(courseRepositoryProvider).watch(id).map((c) {
+  final repo = ref.watch(courseRepositoryProvider);
+  if (id == null) {
+    yield null;
+    return;
+  }
+  if (store.snapshot(id) case final saved?) yield saved;
+  yield* repo.watch(id).map((c) {
     if (c != null) store.saveSnapshot(c);
     return c;
   });

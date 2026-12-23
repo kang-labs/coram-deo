@@ -74,12 +74,12 @@ Future<void> showCoursePickerSheet(BuildContext context, WidgetRef ref) {
         slivers: [
           const SliverPadding(
             padding: EdgeInsets.fromLTRB(AppLayout.sidePadding, 0, AppLayout.sidePadding, 8),
-            sliver: SliverToBoxAdapter(child: MutedText('반을 바꿔도 기록은 반마다 따로 남아 있어요.')),
+            sliver: SliverToBoxAdapter(child: MutedText('반을 바꾸면 예전 반 출석부에서 이름이 빠져요. 체크한 기록은 이 폰에 반마다 남아 있어요.')),
           ),
           CourseListSliver(
             onPicked: (c) {
               final prev = ref.read(selectedCourseIdProvider);
-              if (prev != null && prev != c.id) ref.read(leaveCourseIfEmptyProvider)(prev);
+              if (prev != null && prev != c.id) ref.read(leaveCourseProvider)(prev, c);
               ref.read(selectedCourseIdProvider.notifier).select(c.id);
               Navigator.pop(sheet);
             },

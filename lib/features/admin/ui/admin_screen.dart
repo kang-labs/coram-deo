@@ -100,10 +100,21 @@ class _CourseAdminList extends ConsumerWidget {
         case _CourseAction.toggleVisible:
           await _queued(context, repo.setVisible(c.id, !c.visible));
         case _CourseAction.delete:
+          if (await repo.hasRecords(c.id)) {
+            if (context.mounted) {
+              await showInfoDialog(
+                context,
+                title: '사람 기록이 있어서 삭제할 수 없어요',
+                body: '메뉴에서 숨기기를 쓰면 사람들에게 안 보여요. 서버에 있는 기록은 2년 뒤에 지워져요.',
+              );
+            }
+            return;
+          }
+          if (!context.mounted) return;
           final ok = await showConfirmDialog(
             context,
             title: '${c.name}을(를) 삭제할까요?',
-            body: '반이 목록에서 사라지고 되돌릴 수 없어요. 사람들 폰의 체크 기록은 남지만 이 반으로는 볼 수 없게 돼요.\n잠시 감추려면 숨기기를 쓰세요.',
+            body: '반이 목록에서 사라지고 되돌릴 수 없어요.\n잠시 감추려면 숨기기를 쓰세요.',
             ok: '삭제',
           );
           if (ok && context.mounted) await _queued(context, repo.delete(c.id));

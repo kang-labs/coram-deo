@@ -51,7 +51,9 @@ class _StaffTabState extends ConsumerState<StaffTab> {
   bool _opened = false;
 
   Future<void> _refresh() {
-    ref.invalidate(templatesProvider);
+    ref
+      ..invalidate(templatesProvider)
+      ..invalidate(classDataProvider);
     return ref.refresh(classBooksProvider.future);
   }
 
@@ -85,16 +87,18 @@ class _StaffTabState extends ConsumerState<StaffTab> {
     );
   }
 
-  /// 같은 반에 같은 이름이 둘인 사람 수 ('같은 사람인가요?'를 물어볼 수)
-  static int sameNames(List<ClassBook>? books) =>
-      books?.fold<int>(0, (n, b) => n + b.members.where((m) => m.older.isNotEmpty).length) ?? 0;
-
   Widget _manage(List<ClassBook>? books) {
     final email = ref.watch(authStateProvider).valueOrNull?.email ?? '';
     return ListView(
       padding: AppLayout.listPadding(context),
       children: [
-        _menu(LucideIcons.userCog, '사용자 관리', '반 옮기기, 새 폰 이어 주기', () => _open(const UsersScreen()), sameNames(books)),
+        _menu(
+          LucideIcons.userCog,
+          '사용자 관리',
+          '반 옮기기, 새 폰 이어 주기',
+          () => _open(const UsersScreen()),
+          books?.fold<int>(0, (n, b) => n + b.sameNames) ?? 0,
+        ),
         _menu(LucideIcons.calendarCog, '반과 학기', '새 학기, 날짜, 반 추가', () => _open(const AdminScreen())),
         _menu(LucideIcons.layers, '과정 틀', '항목과 배점', () => _open(const TemplatesScreen())),
         if (ref.watch(isDirectorProvider))
@@ -140,8 +144,8 @@ class _StaffTabState extends ConsumerState<StaffTab> {
                         builder: (_) => AdminRosterScreen(course: b.course, week: _weekOf(b.course, today)),
                       ),
                     );
-                    // 고치고 돌아오면 현황도 새로
-                    if (mounted) ref.invalidate(classBooksProvider);
+                    // 고치고 돌아오면 그 반 현황만 새로
+                    if (mounted) ref.invalidate(classDataProvider(b.course.id));
                   },
                 ),
               ),
@@ -318,6 +322,13 @@ class ClassCard extends StatelessWidget {
                   ),
               ],
             ),
+          if (book.sameNames > 0) ...[
+            const SizedBox(height: 8),
+            MutedText(
+              '같은 이름이 둘 이상이에요 (${book.sameNames}명). 관리 > 사용자 관리에서 확인해 주세요.',
+              style: const TextStyle(fontSize: 13),
+            ),
+          ],
         ],
       ),
     );

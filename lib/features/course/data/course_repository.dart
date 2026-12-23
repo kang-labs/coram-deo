@@ -33,8 +33,13 @@ class CourseRepository {
       _col.orderBy('order').snapshots().map((s) => [for (final d in s.docs) ?parseCourse(d.id, d.data())]);
 
   /// 반 하나. 지워졌거나 읽을 수 없으면 null.
-  Stream<Course?> watch(String id) =>
-      _col.doc(id).snapshots().map((d) => d.exists ? parseCourse(d.id, d.data()!) : null);
+  /// 캐시에 없어서 '없다'고만 나온 것은 아직 모르는 것이라 건너뛰고 서버 답을 기다려요.
+  Stream<Course?> watch(String id) => _col
+      .doc(id)
+      .snapshots(includeMetadataChanges: true)
+      .where((d) => d.exists || !d.metadata.isFromCache)
+      .map((d) => d.exists ? parseCourse(d.id, d.data()!) : null)
+      .distinct();
 
   /// 반 하나를 서버에서 한 번 읽기 (관리자가 옮겨 준 반 확인용). 없으면 null, 실패하면 예외.
   Future<Course?> fetch(String id) async {
@@ -55,11 +60,23 @@ class CourseRepository {
   /// 새 반 id (Firestore 자동 id)
   String newId() => _col.doc().id;
 
-  Future<void> save(Course course) =>
-      _col.doc(course.id).set({...course.toMap(), 'updatedAt': FieldValue.serverTimestamp()});
+  /// 반장·총무는 빼고 저장해요. 편집하는 사이 다른 사람이 정한 반장을 옛 값으로 되돌리지 않게요(saveLeaders만 바꿔요).
+  Future<void> save(Course course) => _col.doc(course.id).set({
+    ...course.toMap()..remove('leaders'),
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
 
   Future<void> setVisible(String id, bool visible) =>
       _col.doc(id).update({'visible': visible, 'updatedAt': FieldValue.serverTimestamp()});
+
+  /// 사람 기록이 남은 반인지. 반 문서를 지워도 아래 기록은 서버에 남아서, 이런 반은 지우지 않아요.
+  Future<bool> hasRecords(String id) async {
+    final found = await Future.wait([
+      for (final sub in const ['members', 'moves', 'restores', 'reviews'])
+        _col.doc(id).collection(sub).limit(1).get(const GetOptions(source: Source.server)),
+    ]);
+    return found.any((s) => s.docs.isNotEmpty);
+  }
 
   Future<void> delete(String id) => _col.doc(id).delete();
 

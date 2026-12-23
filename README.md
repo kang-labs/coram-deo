@@ -69,7 +69,7 @@ GitHub는 첨부 파일 이름의 한글을 지우므로 파일 이름은 영문
 
 ### Play 스토어용 AAB (업로드 키)
 
-업로드 키는 git 밖 `Documents/Security/Android_upload_key/`에 있어요(`coram-deo-upload.jks`, 비밀번호는 `coram-deo-key.properties`). 환경 변수를 켤 때만 이 키로 서명하고, 키가 없으면 빌드가 멈춰요.
+업로드 키(`coram-deo-upload.jks`, 비밀번호는 `coram-deo-key.properties`)는 git 밖 작업 폴더의 `secrets/coram_deo/`에 둬요. 예전 위치 `Security/Android_upload_key/`에 있으면 옮겨요. GitHub·직접 설치용 `~/.android/debug.keystore`도 여기에 한 벌 보관해요(잃으면 이미 깔린 앱 위에 설치할 수 없어요). 환경 변수를 켤 때만 이 키로 서명하고, 키가 없으면 빌드가 멈춰요.
 
 ```powershell
 $env:CORAM_UPLOAD_SIGN="1"; flutter build appbundle --release; Remove-Item Env:CORAM_UPLOAD_SIGN

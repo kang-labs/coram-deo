@@ -124,7 +124,7 @@
 
 ## Play 스토어 준비 (2026-10-22)
 
-- 업로드 키: `Documents/Security/Android_upload_key/coram-deo-upload.jks`(alias upload, PKCS12, ~2054), 비밀번호 `coram-deo-key.properties`(storePassword·keyPassword). git·claude_data·Project 밖.
+- 업로드 키: `secrets/coram_deo/coram-deo-upload.jks`(2026-12-23부터, 예전 `Security/Android_upload_key`)(alias upload, PKCS12, ~2054), 비밀번호 `coram-deo-key.properties`(storePassword·keyPassword). git 밖.
 - `android/app/build.gradle.kts`: 환경 변수 `CORAM_UPLOAD_SIGN=1`이면 업로드 키로 release 서명(키 없으면 GradleException), 아니면 debug. 평소 APK(GitHub·기기)는 debug라 기존 설치 위에 덮어 설치 가능.
 - Firebase Android 앱 SHA-1: debug `f9:82:33…d2:05`, 업로드 `67:48:F2…93:BF`. Play 앱 서명 키 SHA-1은 첫 업로드 뒤 추가할 것.
 - 결정(2026-10-22): 개인 계정(비공개 테스트 12명·14일), 기록 내보내기 없음, Play 정식 공개 뒤 GitHub 배포 정리, 앱 서명 키는 Google 관리(기본).
@@ -186,7 +186,7 @@
 
 - 새 칸 종류 `PartType.score`('점수 (+숫자)', 값 = int 1~999, 0·빈칸 = 없음). `isDaily`는 이제 `this == days`(예전엔 choices 비었는지라 score와 겹침), `isScore`.
 - 입력 `_ScoreInput`(part_inputs): 버튼 '점수 적기' / '+10' → 숫자 창(3자리, 비우면 지움), 주 시작 전엔 막힘. 표·출석부(`RecordCellView`, FittedBox)·주별 보기(`BigValue`)는 `scoreText` = '+n'. 점수 칸에 예전 ○/X/· 문자열이 있으면 그 기호로 보여 줌(`onlyFor`도 남김).
-- 기본 항목 task = score(dotReason 없앰), seed.py 같이. 서버 8개 반은 `python tool/dev/task_to_score.py`로 바꿈(items만, updateTime 조건). 옛 앱은 모르는 종류를 mark로 읽어 ○/X/·로 보임, 숫자 값은 빈칸.
+- 기본 항목 task = score(dotReason 없앰), seed.py 같이. 서버 8개 반은 `tool/dev/task_to_score.py`로 바꿈(끝나서 지움, git 기록에 있음)(items만, updateTime 조건). 옛 앱은 모르는 종류를 mark로 읽어 ○/X/·로 보임, 숫자 값은 빈칸.
 
 ## 양육국 관리 (2026-12-22)
 
@@ -204,3 +204,15 @@
 - 규칙 시험 151개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
 - 실제 서버 없이 보기: 에뮬레이터를 켜고 `python tool/dev/emu_setup.py`, 앱은 `--dart-define=USE_FIREBASE_EMULATOR=true`. 포트가 겹치면 환경 변수·dart-define `FIRESTORE_PORT`, `AUTH_PORT`.
 - 출시 순서: 양육국·관리자 폰부터 새 앱 → 규칙 배포 → 국장 등록. 새 규칙은 숫자 비밀번호 로그인을 거절해요. 그다음 Firebase 콘솔 > Authentication > 로그인 방법에서 이메일/비밀번호를 꺼요(남의 이메일로 계정을 미리 만드는 것 막기).
+
+## 점검에서 나온 것 고침 (2026-12-23)
+
+- 반 삭제: 사람 기록(members·moves·restores·reviews)이 있으면 막고 숨기기 안내(`hasRecords`). 반 문서만 지우면 아래 기록이 서버에 영영 남아서.
+- 반을 바꾸면(`leaveCourseProvider`) 기록이 있어도 예전 반 members에서 빠짐. 단, 같은 학기일 때만(지난 학기 출석부는 그대로). 고친 칸·바꾼 총점·leaders는 남아서 돌아오면 이어짐.
+- `moveMember`: 새 반에 본인 문서가 더 최근이면(`already`) 새 반은 그대로 두고 옛 반에서만 뺌, 상자 없음, 고친 칸도 안 옮김. 아니면 새 반에 있던 칸을 먼저로 합침.
+- 반 저장(`CourseRepository.save`)은 `leaders`를 안 보냄(merge). 반장·총무는 `saveLeaders`와 `_passLeaders`만 바꿈.
+- `deleteStale`: 사본 없이 남은 fixes(updatedAt)·scores(weeks의 at)도 2년 지나면 지움.
+- `currentCourseProvider`: 폰 사본을 먼저 보여 주고, 캐시의 '없음'은 건너뜀(웹은 캐시가 없어서 느리면 '반을 찾을 수 없어요'가 나왔음).
+- 반 현황은 반마다 `classDataProvider(cid)`. 출석부를 보고 오면 그 반만 새로 읽음, 당기면 전부.
+- 같은 이름이 둘이면 양육국 출석부 이름 아래 '같은 이름 N명', 반 카드에 안내.
+- 서버 흐름 시험: `test/roster_repository_test.dart` (fake_cloud_firestore, 시험에만 씀).

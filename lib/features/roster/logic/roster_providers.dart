@@ -96,18 +96,23 @@ final shownRecordProvider = Provider<CourseRecord>(
   (ref) => ref.watch(myFixesProvider).applyTo(ref.watch(courseRecordProvider)),
 );
 
-/// 반을 바꿀 때: 떠나는 반 기록이 비어 있으면(잘못 고른 반) 그 반 출석부에서 내 이름을 빼요. 실패해도 괜찮아요.
-Future<void> leaveCourseIfEmpty(Ref ref, String cid) async {
-  final store = ref.read(localStoreProvider);
-  // 양육국이 대신 채워 준 칸이 있으면 빈 기록이 아니에요
-  if (!_firebaseReady || !store.record(cid).isEmpty || !store.fixes(cid).isEmpty) return;
+/// [next] 반으로 바꿀 때: 떠나는 반 출석부에서 내 이름을 빼요(두 반에서 결석으로 세지 않게).
+/// 기록은 폰에 남고, 돌아오면 다시 올라가요. 지난 학기 출석부에서는 빼지 않아요.
+Future<void> _leaveCourse(Ref ref, String cid, Course next) async {
+  final semester = ref.read(localStoreProvider).snapshot(cid)?.semester;
+  if (!_firebaseReady || semester != next.semester) return;
+  final prefs = ref.read(sharedPreferencesProvider);
+  final repo = ref.read(rosterRepositoryProvider);
   try {
     final uid = await ref.read(memberUidProvider.future);
     if (uid == null) return;
-    await ref.read(rosterRepositoryProvider).removeMine(cid, uid);
-    await ref.read(sharedPreferencesProvider).remove('sent.$cid');
+    // 지우기 전에도: 오프라인이면 지우기가 안 끝나는데, 그사이 돌아와도 다시 올라가게
+    await prefs.remove('sent.$cid');
+    await repo.removeMine(cid, uid);
+    // 지운 뒤에도: 올리던 중이었으면 그사이 표시가 다시 생겨요
+    await prefs.remove('sent.$cid');
   } catch (e) {
-    debugPrint('빈 반에서 이름 빼기 실패: $e');
+    debugPrint('예전 반에서 이름 빼기 실패: $e');
   }
 }
 
@@ -224,10 +229,10 @@ final adminStaleCleanupProvider = FutureProvider.autoDispose.family<void, String
   }
 });
 
-/// 위 함수를 화면에서 부를 수 있게
-final leaveCourseIfEmptyProvider = Provider<Future<void> Function(String cid)>(
+/// 위 [_leaveCourse]를 화면에서 부를 수 있게
+final leaveCourseProvider = Provider<Future<void> Function(String cid, Course next)>(
   (ref) =>
-      (cid) => leaveCourseIfEmpty(ref, cid),
+      (cid, next) => _leaveCourse(ref, cid, next),
 );
 
 /// 지금 반 문서에 이 폰(uid·이름)이 반장·총무로 지정됐는지.

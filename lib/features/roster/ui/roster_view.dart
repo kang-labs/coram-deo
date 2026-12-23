@@ -165,7 +165,17 @@ class _RosterViewState extends ConsumerState<RosterView> {
       firstColumnWidth: 84,
       mode: mode,
       density: density,
-      rows: [for (final r in rows) RecordGridRow(title: r.member.name, subtitle: r.role)],
+      rows: [
+        for (final r in rows)
+          RecordGridRow(
+            title: r.member.name,
+            subtitle: [
+              ?r.role,
+              // 같은 이름은 최근 것만 보여서, 숨은 사람이 있을 수 있다고 알려요
+              if (editable && r.member.older.isNotEmpty) '같은 이름 ${r.member.older.length + 1}명',
+            ].join('\n'),
+          ),
+      ],
       cellBuilder: (i, item, part, metrics) {
         final m = members[i];
         if (item.id == _totalId) return _totalCell(book!, m, metrics);
@@ -327,6 +337,11 @@ class _RosterViewState extends ConsumerState<RosterView> {
                 '${wide ? '' : ' 표를 옆으로 밀거나 폰을 가로로 돌려 보세요.'}',
                 style: const TextStyle(fontSize: 13),
               ),
+              if (manage && members.any((m) => m.older.isNotEmpty))
+                const MutedText(
+                  '같은 이름은 최근에 올린 사람만 보여요. 관리 > 사용자 관리에서 같은 사람인지 확인해 주세요.',
+                  style: TextStyle(fontSize: 13),
+                ),
               const SizedBox(height: 12),
               RemindCard(course: _c, week: _week + 1, members: members, manage: manage),
               if (manage) ...[

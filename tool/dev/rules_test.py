@@ -69,10 +69,12 @@ def req(method: str, url: str, tok: str, body: dict | None = None) -> int:
         return e.code
 
 
-def put(path: str, fields: dict, tok: str, server_time: str | None = None) -> int:
-    """문서 쓰기 (commit). server_time 필드는 서버 시각으로."""
+def put(path: str, fields: dict, tok: str, server_time: str | None = None, merge: bool = False) -> int:
+    """문서 쓰기 (commit). server_time 필드는 서버 시각으로. merge면 적은 필드만 바꿔요."""
     write = {"update": {"name": f"projects/{PROJECT}/databases/(default)/documents/{path}",
                         "fields": {k: val(v) for k, v in fields.items()}}}
+    if merge:
+        write["updateMask"] = {"fieldPaths": list(fields)}
     if server_time:
         write["updateTransforms"] = [{"fieldPath": server_time, "setToServerValue": "REQUEST_TIME"}]
     return req("POST", f"{BASE}:commit", tok, {"writes": [write]})
@@ -191,6 +193,7 @@ def main() -> None:
     cleared = {**COURSE, "leaders": {"chief": "", "treasurer": "", "chiefUid": "", "treasurerUid": ""}}
     check("관리자: 반장 비우기", put("courses/c1", cleared, admin, "updatedAt"), True)
     no_leaders = {k: v for k, v in COURSE.items() if k != "leaders"}
+    check("관리자: 반장 정보는 두고 나머지만 저장", put("courses/c1", no_leaders, admin, "updatedAt", merge=True), True)
     check("관리자(예전 앱): 반장 정보 지우며 저장", put("courses/c1", no_leaders, admin, "updatedAt"), False)
     check("익명: 반 저장", put("courses/c1", COURSE, u1, "updatedAt"), False)
 

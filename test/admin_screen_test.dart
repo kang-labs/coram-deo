@@ -2,10 +2,12 @@ import 'package:coram_deo/app/theme.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:coram_deo/features/admin/logic/admin_providers.dart';
 import 'package:coram_deo/features/admin/ui/admin_screen.dart';
+import 'package:coram_deo/features/course/data/course_repository.dart';
 import 'package:coram_deo/features/course/logic/course_providers.dart';
 import 'package:coram_deo/features/staff/data/staff_repository.dart';
 import 'package:coram_deo/features/staff/logic/staff_providers.dart';
 import 'package:coram_deo/features/staff/ui/staff_login_screen.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,5 +89,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('보이기'), findsOneWidget);
     expect(find.text('다음 기수로 복사'), findsOneWidget);
+  });
+
+  testWidgets('반 삭제: 사람 기록이 있으면 막고 숨기기 안내, 없으면 확인하고 삭제', (tester) async {
+    final db = FakeFirebaseFirestore();
+    final repo = CourseRepository(db);
+    final doc = db.collection('courses').doc('jedae2');
+    await repo.save(fakeCourse());
+    await doc.collection('members').doc('u').set({'name': '이순신'});
+    await tester.pumpWidget(
+      _app([
+        authStateProvider.overrideWith((ref) => Stream<User?>.value(_FakeUser())),
+        allCoursesProvider.overrideWith((ref) => Stream.value([fakeCourse()])),
+        semesterProvider.overrideWith((ref) => Stream.value(0)),
+        adminCourseRepositoryProvider.overrideWithValue(repo),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tapDelete() async {
+      await tester.tap(find.byTooltip('더 보기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('삭제'));
+      await tester.pumpAndSettle();
+    }
+
+    await tapDelete();
+    expect(find.text('사람 기록이 있어서 삭제할 수 없어요'), findsOneWidget);
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    expect((await doc.get()).exists, isTrue);
+
+    await doc.collection('members').doc('u').delete();
+    await tapDelete();
+    await tester.tap(find.text('삭제'));
+    await tester.pumpAndSettle();
+    expect((await doc.get()).exists, isFalse);
   });
 }

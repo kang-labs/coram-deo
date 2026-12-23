@@ -169,7 +169,7 @@ class _SamePersonCard extends ConsumerWidget {
       messenger.showSnackBar(const SnackBar(content: Text('잇지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.')));
     }
     container.invalidate(adminUsersProvider);
-    container.invalidate(classBooksProvider);
+    container.invalidate(classDataProvider(course.id));
   }
 
   @override

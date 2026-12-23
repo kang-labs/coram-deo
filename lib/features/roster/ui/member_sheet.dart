@@ -10,6 +10,7 @@ import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
 import '../../course/logic/course_providers.dart';
 import '../../course/ui/course_picker_screen.dart' show CourseGroupHeader, groupCourses;
+import '../../staff/logic/class_book.dart';
 import '../data/roster_repository.dart';
 import '../logic/roster_providers.dart';
 
@@ -63,6 +64,8 @@ class _MemberSheet extends ConsumerWidget {
       messenger.showSnackBar(SnackBar(content: Text('하지 못했어요. 인터넷 연결을 확인해 주세요. ($e)')));
     }
     container.invalidate(adminUsersProvider);
+    // 반 옮기기는 두 반이 바뀌어요
+    container.invalidate(classDataProvider);
   }
 
   Future<void> _import(BuildContext context, WidgetRef ref) async {

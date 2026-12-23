@@ -149,7 +149,7 @@ class RosterRepository {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
-  /// 내 문서 지우기 (반을 잘못 골랐다 바꿀 때, 기록이 비어 있을 때만 앱이 불러요)
+  /// 내 문서 지우기 (반을 바꿀 때)
   Future<void> removeMine(String cid, String uid) => _course(cid).collection('members').doc(uid).delete();
 
   DocumentReference<Map<String, dynamic>> _restore(String cid, String uid) =>
@@ -424,18 +424,25 @@ class RosterRepository {
   /// 반 선택은 그 폰에만 있어서, 폰이 있는 반([phoneCid], 없으면 [from])에 옮기기 상자를 남겨요.
   /// 폰은 다음에 앱을 열면 [to] 반으로 바뀌고 자기 기록을 들고 가요([takeMove]).
   /// 폰이 있는 반으로 되돌리면 상자를 지우고, 상자의 예전 기록은 그 반 돌려주기 상자로 보내 잃지 않아요.
+  /// 본인이 이미 [to] 반으로 바꿔 거기에 더 최근에 올렸으면 [to] 기록은 그대로 두고 [from]에서만 빼요.
   Future<void> moveMember(Course from, Member m, Course to, {String? phoneCid}) async {
     assert(from.id != to.id);
-    final home = phoneCid ?? from.id;
-    var carried = _boxRecord(await _move(home, m.uid).get(const GetOptions(source: Source.server)));
+    const server = GetOptions(source: Source.server);
+    final target = _course(to.id).collection('members').doc(m.uid);
+    final there = await target.get(server);
+    final thereAt = there.data()?['updatedAt'];
+    final already = phoneCid == null && thereAt is Timestamp && thereAt.toDate().isAfter(m.updatedAt ?? DateTime(0));
+    final home = already ? to.id : phoneCid ?? from.id;
+    var carried = _boxRecord(await _move(home, m.uid).get(server));
     for (final o in m.older) {
       carried = carried.fillFrom(o.fixes.undo(o.record));
     }
+    if (already) carried = carried.onlyFor(to);
     final batch = _db.batch();
     if (to.id == home) {
       batch.delete(_move(home, m.uid));
       if (!carried.isEmpty) {
-        final pending = await _restore(home, m.uid).get(const GetOptions(source: Source.server));
+        final pending = await _restore(home, m.uid).get(server);
         batch.set(_restore(home, m.uid), {
           'record': jsonDecode(_boxRecord(pending).fillFrom(carried).toJson()),
           'fromName': m.name,
@@ -449,12 +456,15 @@ class RosterRepository {
         'at': FieldValue.serverTimestamp(),
       });
     }
-    batch.set(_course(to.id).collection('members').doc(m.uid), {
-      'name': m.name,
-      'record': jsonDecode(m.record.fillFrom(carried).onlyFor(to).toJson()),
-      'device': ?m.device?.code,
-      'updatedAt': FieldValue.serverTimestamp(),
-    });
+    if (!already) {
+      batch.set(target, {
+        'name': m.name,
+        // 새 반에 예전에 적은 칸이 있으면 그게 먼저예요(폰에서 합치는 순서와 같게)
+        'record': jsonDecode(_boxRecord(there).fillFrom(m.record.fillFrom(carried).onlyFor(to)).toJson()),
+        'device': ?m.device?.code,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
     for (final d in [m, ...m.older]) {
       batch
         ..delete(_course(from.id).collection('members').doc(d.uid))
@@ -464,12 +474,13 @@ class RosterRepository {
       for (final d in [m, ...m.older]) d.uid,
     };
     await _passLeaders(batch, from.id, gone);
-    await _passFixes(batch, from.id, gone, to: (cid: to.id, uid: m.uid), course: to);
+    await _passFixes(batch, from.id, gone, to: already ? null : (cid: to.id, uid: m.uid), course: to);
     await batch.commit();
   }
 
   /// 관리자: 마지막으로 올린 지 [cutoff]보다 오래된 사본(members)과 돌려주기·옮기기 상자를 지워요.
-  /// 원본은 각자 폰에 있어서 서버 사본만 정리해요. 지운 문서 수를 돌려줘요.
+  /// 원본은 각자 폰에 있어서 서버 사본만 정리해요. 지운 사본·상자 수를 돌려줘요.
+  /// 본인이 반을 바꿔 사본만 빠진 경우 고친 칸·바꾼 총점이 남아 있어서, 그것도 오래되면 지워요.
   Future<int> deleteStale(Iterable<String> cids, DateTime cutoff) async {
     final at = Timestamp.fromDate(cutoff);
     var count = 0;
@@ -477,14 +488,20 @@ class RosterRepository {
       final members = await _course(cid).collection('members').where('updatedAt', isLessThan: at).get();
       final restores = await _course(cid).collection('restores').where('at', isLessThan: at).get();
       final moves = await _course(cid).collection('moves').where('at', isLessThan: at).get();
-      final refs = [
+      final fixes = await _fixes(cid).where('updatedAt', isLessThan: at).get();
+      final scores = await ScoreRepository(_db).fetchChanges(cid);
+      final refs = {
+        for (final d in fixes.docs) d.reference,
+        for (final MapEntry(key: uid, value: weeks) in scores.entries)
+          if (weeks.values.every((c) => c.at < cutoff.millisecondsSinceEpoch))
+            _course(cid).collection('scores').doc(uid),
         for (final d in members.docs) ...[
           d.reference,
           for (final sub in const ['leaders', 'fixes', 'scores']) _course(cid).collection(sub).doc(d.id),
         ],
         for (final d in restores.docs) d.reference,
         for (final d in moves.docs) d.reference,
-      ];
+      };
       // batch 하나는 500개까지라 나눠서 지워요
       for (var i = 0; i < refs.length; i += 450) {
         final batch = _db.batch();
