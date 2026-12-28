@@ -421,7 +421,8 @@ class RosterRepository {
         name ??= f.name;
       }
       if (course != null) fixes = fixes.onlyFor(course);
-      if (!fixes.isEmpty || name != null) {
+      // 이 폰에 글자를 묻는 중이었어도 기록을 이으면 안 물어요 (통째로 써서 ask가 빠져요)
+      if (!fixes.isEmpty || name != null || _staffFixes(fixDocs.first.data()).ask != null) {
         batch.set(_fixes(to.cid).doc(to.uid), {
           'cells': fixes.toMap(),
           ...?name?.toMap(),
@@ -790,6 +791,13 @@ class RosterRepository {
       debugPrint('내보낸 사람 기록 정리 실패(다음에 다시): $e');
     }
     for (final cid in cids) {
+      try {
+        await _deleteAll({
+          for (final d in (await _names(cid).where('updatedAt', isLessThan: at).get()).docs) d.reference,
+        });
+      } on FirebaseException catch (e) {
+        debugPrint('동명이인 글자 정리 실패(다음에 다시): $e');
+      }
       final members = await _course(cid).collection('members').where('updatedAt', isLessThan: at).get();
       final restores = await _course(cid).collection('restores').where('at', isLessThan: at).get();
       final moves = await _course(cid).collection('moves').where('at', isLessThan: at).get();

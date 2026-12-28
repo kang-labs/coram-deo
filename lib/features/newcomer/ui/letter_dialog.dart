@@ -91,7 +91,11 @@ class _LetterDialogState extends ConsumerState<_LetterDialog> {
   List<Widget> _choose(BuildContext context) {
     final p = context.palette;
     return [
-      KeepAllText('${personName(_base)},\n같은 이름이 있어요', textAlign: TextAlign.center, style: _title),
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text('${personName(_base)},', style: _title),
+      ),
+      const KeepAllText('같은 이름이 있어요', textAlign: TextAlign.center, style: _title),
       const SizedBox(height: 6),
       KeepAllText(
         _problem ?? '어느 쪽이세요?',
@@ -121,10 +125,13 @@ class _LetterDialogState extends ConsumerState<_LetterDialog> {
   List<Widget> _sure(BuildContext context, String name) {
     const text = TextStyle(fontSize: 18, fontWeight: FontWeight.w700);
     return [
-      KeepAllText(
-        name,
-        textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, height: 1.3, color: context.palette.primary),
+      // 이름이 길거나 글자가 커도 한 줄로
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          name,
+          style: TextStyle(fontSize: 32, fontWeight: FontWeight.w800, height: 1.3, color: context.palette.primary),
+        ),
       ),
       const KeepAllText('맞으세요?', textAlign: TextAlign.center, style: _title),
       const SizedBox(height: 18),

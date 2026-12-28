@@ -206,7 +206,11 @@ class _RenamePageState extends ConsumerState<RenamePage> {
       const SizedBox(height: 14),
       if (_problem != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ProblemText(_problem!)),
       FilledButton(
-        onPressed: _busy || typed.isEmpty || typed == me.name ? null : () => _rename(docs, {me: typed}, '이름을 바꿨어요.'),
+        onPressed: _busy || typed.isEmpty
+            ? null
+            : typed == me.name
+            ? SheetPages.of(context).back
+            : () => _rename(docs, {me: typed}, '이름을 바꿨어요.'),
         child: const Text('저장'),
       ),
     ];

@@ -339,10 +339,10 @@ void main() {
     );
     await tester.tap(find.text('열기'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('같은 이름 예전 기록 1개'), findsOneWidget);
+    expect(findKrContaining('같은 이름 예전 기록 1개'), findsOneWidget);
     expect(find.textContaining('newUid'), findsNothing);
 
-    await tester.tap(find.text('데이터 가져와 주기'));
+    await tester.tap(findKr('데이터 가져와 주기'));
     await tester.pumpAndSettle();
     expect(find.text('같은 이름 기록'), findsOneWidget);
     expect(find.text('다른 이름 기록'), findsOneWidget);
@@ -356,7 +356,7 @@ void main() {
     await tester.tap(find.text('취소'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('반 옮기기'));
+    await tester.tap(findKr('반 옮기기'));
     await tester.pumpAndSettle();
     expect(find.text('이순신 님을 옮길 반'), findsOneWidget);
     expect(find.text('제자대학2학기'), findsNothing); // 지금 반은 빼요
@@ -367,7 +367,7 @@ void main() {
     await tester.tap(find.text('취소'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('출석부에서 지우기'));
+    await tester.tap(findKr('출석부에서 지우기'));
     await tester.pumpAndSettle();
     expect(find.text('이순신 님을 출석부에서 지울까요?'), findsOneWidget);
     await tester.tap(find.text('취소'));

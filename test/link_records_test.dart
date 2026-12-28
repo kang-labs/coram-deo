@@ -179,7 +179,7 @@ void main() {
     Future<void> import() async {
       await tester.tap(find.text('열기'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('데이터 가져와 주기'));
+      await tester.tap(findKr('데이터 가져와 주기'));
       await tester.pumpAndSettle();
       await tester.tap(find.descendant(of: find.byType(ListTile), matching: find.text('이순신')).first);
       await tester.pumpAndSettle();

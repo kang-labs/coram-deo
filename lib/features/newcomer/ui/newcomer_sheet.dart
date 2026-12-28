@@ -69,6 +69,22 @@ class _NewcomerListState extends ConsumerState<_NewcomerList> {
   final _done = <String, _Done>{};
   final _busy = <String>{};
 
+  /// 처리한 뒤 목록에서 빠진 사람. 다시 나타나면(되돌리기 등) 새로 들어온 사람으로 다시 보여요.
+  final _left = <String>{};
+
+  void _onList(List<Newcomer>? list) {
+    if (list == null) return;
+    final now = {for (final n in list) _key(n)};
+    final again = [
+      for (final k in _done.keys)
+        if (now.contains(k) && _left.contains(k)) k,
+    ];
+    _left
+      ..addAll(_done.keys.where((k) => !now.contains(k)))
+      ..removeAll(again);
+    if (again.isNotEmpty) setState(() => again.forEach(_done.remove));
+  }
+
   static String _key(Newcomer n) => '${n.course.id}/${n.member.uid}';
 
   /// [people]에게 [work]를 하고, 남은 사람이 있으면 그 줄에서, 없으면 창을 닫고 알려요.
@@ -174,6 +190,7 @@ class _NewcomerListState extends ConsumerState<_NewcomerList> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(newcomersProvider, (_, v) => _onList(v.valueOrNull));
     final async = ref.watch(newcomersProvider);
     final offline = ref.watch(staffOfflineProvider).valueOrNull ?? false;
     final out = ref.watch(outPeopleProvider).valueOrNull?.length ?? 0;

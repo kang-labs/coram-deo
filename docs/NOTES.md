@@ -13,6 +13,7 @@
 - `lib/features/home/ui/home_shell.dart`: 하단 탭 이번 주·내 기록·공지(+ 양육국 로그인하면 양육국). 설정은 오른쪽 위 톱니. 알림을 눌러 열기도 여기(`_openPush`).
 - 양육국 기능 폴더: `staff/`(탭·로그인·등록), `score/`(감점 계산·과정 틀·총점 창), `notice/`, `feedback/`, `export/`(엑셀), 알림 서버는 저장소 맨 위 `push/`. 자세히는 아래 '양육국 관리'.
 - `lib/features/{week,table,schedule,settings}/ui/`: 이번 주, 체크표, 일정표(둘은 `home/ui/record_tab.dart`가 '내 기록'으로 묶음), 설정 화면. `schedule/ui/week_details.dart`는 이번 주 카드와 일정표가 같이 씀.
+- `lib/features/newcomer/`: 새 사람 확인. `data/roll_repository.dart`(명단·내보낸 사람), `logic/`(새로 들어온 사람 목록, 기다리는지), `ui/`(창들, 글자 고르기, 느낌표). 이름 바꾸기·글자 저장은 `roster/data/`(`staff_name.dart`, `name_letters.dart`, `roster_repository.dart`).
 - `lib/features/admin/`: 반과 학기(반 목록), 반 편집.
 - `lib/app/`: 테마(성경가계부에서 가져와 줄임), 공통 위젯, `showAppSheet`, 대화상자.
 
@@ -199,10 +200,10 @@
 - 총점 바꾸기: `scores/{uid}.weeks.{주차}` {score, by, at}. 있으면 계산값 대신 써요. 총점·누적 열은 이름 바로 옆. 반장·총무 화면에는 점수가 없어요.
 - 검토: `reviews/{주차}`에 그때의 사람별 점수를 두고, 지금 계산과 다르면 '검토 뒤 바뀜'.
 - 항목 스위치(반 편집 > 체크 항목): 끄면 `items`에서만 빠지고 기록은 남아요. 행복모임은 '행복모임'과 '행복모임 인도' 중 하나(같은 id `happy`).
-- 새 폰 이어 주기: 사용자 관리의 '같은 사람인가요?'. 자동으로 잇지 않아요.
+- 새 폰 이어 주기: 사용자 관리의 '같은 사람인가요?'와 새로 들어온 사람의 '누군지 보기'. 자동으로 잇지 않아요.
 - 공지: 제목 20자, 내용 100자, 네 줄까지(앱과 규칙이 같음). 폰 알림은 `push/`(준비는 `push/README.md`). `lib/core/push_config.dart`가 비어 있으면 알림 단추가 꺼져 있고 공지는 앱 안에서만 보여요.
 - 엑셀: `export/data/roster_excel.dart`. 한 반은 요약 + 주마다 시트, 전체는 반마다 시트.
-- 규칙 시험 393개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
+- 규칙 시험 444개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
 - 실제 서버 없이 보기: 에뮬레이터를 켜고 `python tool/dev/emu_setup.py`, 앱은 `--dart-define=USE_FIREBASE_EMULATOR=true`. 포트가 겹치면 환경 변수·dart-define `FIRESTORE_PORT`, `AUTH_PORT`.
 - 출시 순서: 양육국·관리자 폰부터 새 앱 → 규칙 배포 → 국장 등록. 새 규칙은 숫자 비밀번호 로그인을 거절해요. 그다음 Firebase 콘솔 > Authentication > 로그인 방법에서 이메일/비밀번호를 꺼요(남의 이메일로 계정을 미리 만드는 것 막기).
 
@@ -231,3 +232,18 @@
 - 반 현황은 반마다 `classDataProvider(cid)`. 출석부를 보고 오면 그 반만 새로 읽음, 당기면 전부.
 - 같은 이름이 둘이면 양육국 출석부 이름 아래 '같은 이름 N명', 반 카드에 안내.
 - 서버 흐름 시험: `test/roster_repository_test.dart` (fake_cloud_firestore, 시험에만 씀).
+
+## 새 사람 확인과 동명이인 (1.3.0, 2026-12-29)
+
+- 명단 `roll/ok`는 앱 전체에 하나. **문서가 없으면 모두 확인된 것**이라 켜기 전에는 예전과 똑같음. 켜기는 `tool/dev/start_roll.py`(기본은 세어 보기만, `--create`로 만듦). 끄기는 콘솔에서 문서 삭제.
+- 출석부는 `splitByRoll`이 확인된 폰만 남긴 **뒤에** `latestByName`으로 합침. 그래서 모르는 사람이 같은 이름을 적어도 진짜 기록을 못 가림. 못 읽으면(규칙 배포 전) null = 모두 보임.
+- 확인되는 때: 확인 단추, 다른 사람, 이름 직접 정하기, 기록 이어 주기(`giveBack`), 반 옮기기(`moveMember`).
+- `removeMember`(출석부에서 지우기)는 그 uid만 지우고 확인도 풀음. 예전처럼 같은 이름을 모두 지우지 않음. 반 옮기기는 같은 이름 예전 문서(older)를 여전히 함께 옮김.
+- 내보내기(`expel`): 사본을 `out/{uid}`에 두고 members·leaders 삭제. 규칙 `isOut()`이 모든 반의 members와 피드백 쓰기를 막음. 폰의 기록은 그대로. 그 폰에도 느낌표는 그대로 보임(내보냈다고 알리지 않음).
+- 정한 이름(`StaffName`)은 fixes의 name + nameFrom. 폰이 올린 이름이 nameFrom에 있을 때만 덮으므로, 옛 앱이 옛 이름을 다시 올려도 남고 본인이 다른 이름으로 바꾸면 그 이름이 보임. 새 앱은 `givenNameProvider`로 폰의 이름도 바꿈.
+- 글자 묻기: `askLetters`가 names 문서와 fixes.ask를 함께 씀. 폰은 fixes를 이미 구독하고 있어서 ask가 있을 때만 names를 한 번 읽음. 창을 닫으면 다음에 앱을 켤 때 다시 물음. 고르기는 transaction(인터넷이 없으면 실패). ask가 있는 폰은 이름이 같아도 합치지 않음(앱과 `push/worker.mjs` 둘 다).
+- 이름으로 반장·총무를 정한 옛 반(uid 없음)에서 그 사람 이름은 못 바꿈('반장·총무를 먼저 다시 정해 주세요.').
+- 반을 삭제하면 그 반의 names 문서는 남음(콘솔에서만 지울 수 있음). 반이 있는 동안은 2년 정리(`deleteStale`)가 지움.
+- 알려진 것: 확인 전인 폰도 `user_{uid}` 푸시 토픽을 구독할 수 있음. 등록 알림 글만 가고 이름이나 기록은 없음. 공지는 예전처럼 누구나 읽음.
+- 옛 앱(1.2.10, 웹 +18): 훈련생은 똑같이 씀(느낌표와 글자 창만 없음. 양육국이 '이름을 직접 정하기'로 나눠 줌). 옛 양육국 앱은 명단을 몰라 모두 보임.
+- 출시 순서: 규칙 → 웹과 앱 → 푸시 워커 → 양육국 폰이 모두 새 앱인지 확인 → `start_roll.py`로 세어 보기 → `--create`.

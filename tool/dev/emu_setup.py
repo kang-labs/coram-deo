@@ -10,6 +10,7 @@
 넣는 것 (모두 지어낸 이름):
 - seed.py의 반 7개. 제자대학2학기는 이번 주가 6주차가 되게 날짜를 옮겨요.
 - 제자대학2학기 사람들과 기록, 양육국이 고친 칸, 바꾼 총점, 공지, 피드백, 등록을 기다리는 사람
+- 새로 들어온 사람 둘(하나는 같은 이름), 내보낸 사람 하나. 앱에서 이름을 적고 반을 고른 폰도 새로 들어온 사람이 돼요
 - 구글로 로그인할 시험 관리자. 앱의 구글 로그인 창(에뮬레이터 화면)에서 고르면 돼요.
 
 8080·9099를 다른 프로그램이 쓰면 firebase.json 포트를 바꾸고 환경 변수로 알려 주세요:
@@ -93,6 +94,12 @@ def main() -> None:
     member("u3", "정약용", {"1": full(), "2": full(), "4": full(), "5": full()})
     member("u4", "김영희", {"6": full()})
     member("u5", "김영희", {str(w): full() for w in (1, 2, 4, 5)}, 7)
+    # 새로 들어온 사람: 확인 전 둘(하나는 김영희와 같은 이름), 내보낸 사람 하나
+    member("u6", "박하늘", {"6": full()})
+    member("u7", "김영희", {"6": full()})
+    now = int(time.time() * 1000)
+    put("roll/ok", {"uids": {f"u{i}": now for i in range(1, 6)}})
+    put_at("out/u8", {"name": "모르는사람", "course": "jedae2", "record": {}, "by": "김국원"})
     fixed = {"v": "late", "by": "김국원", "at": int(time.time() * 1000), "old": "x"}
     put_at("courses/jedae2/fixes/u2", {"cells": {"6": {"attend": {"att": fixed}}}}, "updatedAt")
     changed = {"score": -4, "by": "김국원", "at": int(time.time() * 1000)}

@@ -182,10 +182,14 @@ class _MemberSheet extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 4),
-        MutedText(course.fullTitle, style: const TextStyle(fontSize: 13)),
-        MutedText(memberDocLine(member), style: const TextStyle(fontSize: 13)),
+        MutedText(course.fullTitle, keepWords: true, style: const TextStyle(fontSize: 13)),
+        MutedText(memberDocLine(member), keepWords: true, style: const TextStyle(fontSize: 13)),
         if (c.sameName.isNotEmpty)
-          MutedText('같은 이름 예전 기록 ${c.sameName.length}개 (앱을 다시 깔았거나 동명이인이면 생겨요)', style: const TextStyle(fontSize: 13)),
+          MutedText(
+            '같은 이름 예전 기록 ${c.sameName.length}개 (앱을 다시 깔았거나 동명이인이면 생겨요)',
+            keepWords: true,
+            style: const TextStyle(fontSize: 13),
+          ),
         const SizedBox(height: 4),
         InkWell(
           borderRadius: BorderRadius.circular(12),
@@ -212,20 +216,25 @@ class _MemberSheet extends ConsumerWidget {
         FilledButton.icon(
           onPressed: canImport ? () => _import(context, ref) : null,
           icon: const Icon(LucideIcons.rotateCcw),
-          label: Text(canImport ? '데이터 가져와 주기' : '가져올 기록이 없어요'),
+          label: KeepAllText(canImport ? '데이터 가져와 주기' : '가져올 기록이 없어요'),
         ),
         const SizedBox(height: 4),
-        const MutedText('앱을 다시 깔아 기록이 비었을 때, 같은 반의 예전 기록을 이 사람 폰에 넣어 줘요.', style: TextStyle(fontSize: 13)),
+        const MutedText(
+          '앱을 다시 깔아 기록이 비었을 때, 같은 반의 예전 기록을 이 사람 폰에 넣어 줘요.',
+          keepWords: true,
+          style: TextStyle(fontSize: 13),
+        ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => _move(context, ref),
           icon: const Icon(LucideIcons.arrowLeftRight),
-          label: const Text('반 옮기기'),
+          label: const KeepAllText('반 옮기기'),
         ),
         if (phone != null && phone != course.id) ...[
           const SizedBox(height: 4),
           MutedText(
             '그 사람 폰은 아직 ${courseTitleOf(ref, phone)}에 있어요. 다음에 앱을 열면 이 반으로 바뀌어요.',
+            keepWords: true,
             style: const TextStyle(fontSize: 13),
           ),
         ],
@@ -233,7 +242,7 @@ class _MemberSheet extends ConsumerWidget {
         OutlinedButton.icon(
           onPressed: () => _remove(context, ref),
           icon: const Icon(LucideIcons.userMinus),
-          label: const Text('출석부에서 지우기'),
+          label: const KeepAllText('출석부에서 지우기'),
         ),
       ],
     );

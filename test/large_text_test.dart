@@ -1,7 +1,10 @@
 // 글자를 크게 키워도 넘치거나 낱말 가운데에서 끊기지 않는지
+import 'dart:async';
+
 import 'package:coram_deo/app/app.dart';
 import 'package:coram_deo/app/text/keep_all.dart';
 import 'package:coram_deo/app/theme.dart';
+import 'package:coram_deo/core/firebase_providers.dart';
 import 'package:coram_deo/core/local_storage.dart';
 import 'package:coram_deo/core/models/course.dart';
 import 'package:coram_deo/core/models/course_template.dart';
@@ -12,8 +15,14 @@ import 'package:coram_deo/features/feedback/logic/feedback_providers.dart';
 import 'package:coram_deo/features/home/logic/home_providers.dart';
 import 'package:coram_deo/features/record/data/course_record.dart';
 import 'package:coram_deo/features/record/logic/record_providers.dart';
+import 'package:coram_deo/features/newcomer/logic/newcomer_providers.dart';
+import 'package:coram_deo/features/newcomer/logic/roll_providers.dart';
+import 'package:coram_deo/features/newcomer/ui/letter_dialog.dart';
+import 'package:coram_deo/features/newcomer/ui/newcomer_sheet.dart';
+import 'package:coram_deo/features/newcomer/ui/waiting_icon.dart';
 import 'package:coram_deo/features/roster/data/roster_repository.dart';
 import 'package:coram_deo/features/roster/logic/roster_providers.dart';
+import 'package:coram_deo/features/roster/ui/member_sheet.dart';
 import 'package:coram_deo/features/roster/ui/roster_tab.dart';
 import 'package:coram_deo/features/roster/ui/users_screen.dart';
 import 'package:coram_deo/features/schedule/ui/schedule_tab.dart';
@@ -26,6 +35,7 @@ import 'package:coram_deo/features/staff/ui/staff_tab.dart';
 import 'package:coram_deo/features/table/logic/table_view_provider.dart';
 import 'package:coram_deo/features/table/ui/check_table_tab.dart';
 import 'package:coram_deo/features/week/logic/week_providers.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,6 +67,19 @@ class _LongName extends MyNameController {
 final _members = [
   const Member(uid: 'a', name: '이순신', record: CourseRecord.empty),
   Member(uid: 'b', name: '이순신', record: CourseRecord.empty.withValue(6, 'attend', 'att', 'o')),
+];
+
+final _kims = [
+  Member(uid: 'k1', name: '김철수A', record: _members[1].record, updatedAt: DateTime(2026, 11, 2)),
+  Member(uid: 'k2', name: '김철수B', record: _members[1].record, updatedAt: DateTime(2026, 11, 3)),
+  Member(uid: 'n1', name: '김철수', record: _members[1].record, updatedAt: DateTime(2026, 11, 5)),
+  const Member(uid: 'n2', name: '이새롬', record: CourseRecord.empty),
+];
+
+final List<Newcomer> _newcomers = [
+  (course: fakeCourse(), member: _kims[2], same: [_kims[0], _kims[1]]),
+  for (var i = 0; i < 11; i++)
+    (course: fakeCourse(), member: Member(uid: 'm$i', name: _kims[3].name, record: CourseRecord.empty), same: const []),
 ];
 
 final ClassScores _scores = (template: CourseTemplate.standard, changes: const {}, reviews: const {});
@@ -265,6 +288,131 @@ void main() {
     await tester.tap(find.text('관리'));
     await tester.pumpAndSettle();
     _expectClean(tester, '$where 관리');
+  });
+
+  /// 단추를 눌러 [open]을 열어요
+  Future<void> pumpOpen(
+    WidgetTester tester,
+    void Function(BuildContext) open,
+    Size size,
+    double scale, {
+    List<Override> overrides = const [],
+  }) async {
+    await _pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(onPressed: () => open(context), child: const Text('열기')),
+      ),
+      size,
+      scale,
+      overrides: [
+        adminFirestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+        rollProvider.overrideWith((ref) => Stream.value({'k1', 'k2'})),
+        newcomersProvider.overrideWith((ref) async => _newcomers),
+        outPeopleProvider.overrideWith(
+          (ref) => Stream.value([(uid: 'o', name: '박하늘', courseId: 'jedae2', at: DateTime(2026, 10, 1))]),
+        ),
+        freshDocsProvider.overrideWith((ref, cid) async => _kims),
+        ...overrides,
+      ],
+    );
+    await tester.tap(find.text('열기'));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapKr(WidgetTester tester, String text) async {
+    // 낮은 화면에서는 아래쪽이 아직 안 만들어졌을 수 있어요
+    if (findKr(text).evaluate().isEmpty) {
+      await tester.scrollUntilVisible(findKr(text), 100, scrollable: find.byType(Scrollable).last);
+    }
+    await tester.ensureVisible(findKr(text).first);
+    await tester.pumpAndSettle();
+    await tester.tap(findKr(text).first);
+    await tester.pumpAndSettle();
+  }
+
+  _everyCase('새로 들어온 사람 창', (tester, size, scale, where) async {
+    await pumpOpen(tester, showNewcomerSheet, size, scale);
+    _expectClean(tester, where);
+    await tapKr(tester, '누군지 보기');
+    _expectClean(tester, '$where 같은 이름');
+    await tapKr(tester, '같은 사람이에요');
+    _expectClean(tester, '$where 어느 폰');
+    await tapKr(tester, '이 폰');
+    _expectClean(tester, '$where 같은 이름 묻기');
+    await tapKr(tester, '취소');
+    await tapKr(tester, '이름을 직접 정하기');
+    _expectClean(tester, '$where 이름 나누기');
+    await tester.binding.handlePopRoute(); // 폰의 뒤로 가기
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute(); // 폰의 뒤로 가기
+    await tester.pumpAndSettle();
+    await tapKr(tester, '내보낸 사람 1명');
+    _expectClean(tester, '$where 내보낸 사람');
+  });
+
+  _everyCase('새로 들어온 사람: 불러오는 중·실패·인터넷 없음', (tester, size, scale, where) async {
+    await pumpOpen(
+      tester,
+      showNewcomerSheet,
+      size,
+      scale,
+      overrides: [newcomersProvider.overrideWith((ref) => Completer<List<Newcomer>>().future)],
+    );
+    _expectClean(tester, '$where 불러오는 중');
+    await pumpOpen(
+      tester,
+      showNewcomerSheet,
+      size,
+      scale,
+      overrides: [newcomersProvider.overrideWith((ref) async => throw StateError('실패'))],
+    );
+    _expectClean(tester, '$where 실패');
+    await pumpOpen(
+      tester,
+      showNewcomerSheet,
+      size,
+      scale,
+      overrides: [staffOfflineProvider.overrideWith((ref) => Stream.value(true))],
+    );
+    _expectClean(tester, '$where 인터넷 없음');
+  });
+
+  _everyCase('사람 창과 이름 바꾸기', (tester, size, scale, where) async {
+    await pumpOpen(tester, (context) => showMemberSheet(context, fakeCourse(), _kims[0], _kims), size, scale);
+    _expectClean(tester, where);
+    await tapKr(tester, '이름 바꾸기');
+    _expectClean(tester, '$where 이름 바꾸기');
+    await tapKr(tester, '김철수B');
+    _expectClean(tester, '$where 서로 바꾸기');
+  });
+
+  _everyCase('글자 고르는 창', (tester, size, scale, where) async {
+    for (final name in ['김철수', '남궁아름']) {
+      final q = (cid: 'jedae2', id: 'n', uid: 'u', name: name, picked: '', used: {'A', 'B', 'C'});
+      await pumpOpen(tester, (context) => showLetterDialog(context, q), size, scale);
+      _expectClean(tester, '$where $name');
+      await tapKr(tester, '${name}E');
+      _expectClean(tester, '$where $name 맞으세요');
+    }
+  });
+
+  _everyCase('느낌표 말풍선', (tester, size, scale, where) async {
+    await _pump(
+      tester,
+      Scaffold(appBar: AppBar(actions: const [WaitingIcon(), SizedBox(width: 48)])),
+      size,
+      scale,
+      overrides: [
+        waitingProvider.overrideWith((ref) async => true),
+        memberUidProvider.overrideWith((ref) async => 'u'),
+      ],
+    );
+    await tester.tap(find.byTooltip('출석부 안내'));
+    await tester.pumpAndSettle();
+    _expectClean(tester, where);
+    final text = tester.getRect(findKr('양육국이 확인하면 출석부에 올라가요'));
+    expect(text.left >= 0 && text.right <= size.width, isTrue, reason: where);
   });
 
   _everyCase('사용자 관리', (tester, size, scale, where) async {

@@ -265,6 +265,17 @@ void main() {
     });
   });
 
+  test('글자를 묻던 폰에 기록을 이으면 더 묻지 않음, 오래된 글자 문서는 2년 정리 때 지움', () async {
+    await up('p', '김철수');
+    await up('q', '김철수');
+    final docs = await roster.fetchDocs('a');
+    await roster.askLetters('a', docs, docs);
+    await roster.giveBack('a', docs.firstWhere((d) => d.uid == 'q'), [docs.firstWhere((d) => d.uid == 'p')]);
+    expect((await doc('q')).ask, isNull);
+    await roster.deleteStale(['a'], DateTime.now().add(const Duration(days: 1)));
+    expect(await read(letters('김철수')), isNull);
+  });
+
   group('본인 폰', () {
     setUpAll(() async {
       TestWidgetsFlutterBinding.ensureInitialized();

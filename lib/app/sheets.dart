@@ -56,7 +56,17 @@ class SheetPagesState extends State<SheetPages> {
     onPopInvokedWithResult: (popped, _) {
       if (!popped) back();
     },
-    child: KeyedSubtree(key: ValueKey(_pages.length), child: _pages.lastOrNull ?? widget.first),
+    // 앞쪽은 숨겨만 둬서, 돌아왔을 때 보던 상태가 그대로예요
+    child: Stack(
+      children: [
+        for (final (i, page) in [widget.first, ..._pages].indexed)
+          Offstage(
+            key: ValueKey(i),
+            offstage: i < _pages.length,
+            child: ExcludeFocus(excluding: i < _pages.length, child: page),
+          ),
+      ],
+    ),
   );
 }
 
