@@ -11,6 +11,7 @@ import '../../newcomer/data/roll_repository.dart';
 import '../../record/data/course_record.dart';
 import '../../record/data/fixes.dart';
 import '../../score/data/score_repository.dart';
+import 'name_letters.dart';
 import 'staff_name.dart';
 
 /// 반 사람 한 명의 출석부 (서버 `courses/{반}/members/{익명 uid}`)
@@ -25,6 +26,7 @@ class Member {
     this.older = const [],
     this.fixes = Fixes.empty,
     this.staffName,
+    this.ask,
     String? rawName,
   }) : rawName = rawName ?? name;
 
@@ -38,6 +40,9 @@ class Member {
 
   /// 양육국이 정해 준 이름
   final StaffName? staffName;
+
+  /// 양육국이 '다른 사람'이라고 해서 본인에게 글자를 묻는 문서([NameLetters.idOf]). 이런 폰은 이름이 같아도 합치지 않아요.
+  final String? ask;
 
   /// 서버 원본. 화면·점수·엑셀은 [shown]을 봐요(옛 버전 앱이 다시 올렸을 때도 고친 값이 보이게).
   final CourseRecord record;
@@ -58,6 +63,19 @@ class Member {
   /// 같은 이름으로 남은 예전 문서들 (최근 것 먼저). 앱을 다시 깔았거나 동명이인일 때 생겨요.
   final List<Member> older;
 
+  /// 양육국이 이름을 [given]으로 정한 뒤의 모습
+  Member renamed(StaffName given) => Member(
+    uid: uid,
+    name: given.name,
+    record: record,
+    updatedAt: updatedAt,
+    device: device,
+    older: older,
+    fixes: fixes,
+    staffName: given,
+    ask: ask,
+  );
+
   Member withOlder(List<Member> older) => Member(
     uid: uid,
     name: name,
@@ -67,6 +85,7 @@ class Member {
     older: older,
     fixes: fixes,
     staffName: staffName,
+    ask: ask,
     rawName: rawName,
   );
 
@@ -80,6 +99,7 @@ class Member {
       name: fixed.name?.of(name.trim()) ?? name.trim(),
       rawName: name.trim(),
       staffName: fixed.name,
+      ask: fixed.ask,
       record: m['record'] is Map ? CourseRecord.fromJson(jsonEncode(m['record'])) : CourseRecord.empty,
       updatedAt: u is Timestamp ? u.toDate() : null,
       // 끄면 예전 앱이 올려 둔 값도 안 보여 주고, 반을 옮길 때 새 사본에 안 넣어요
@@ -89,12 +109,16 @@ class Member {
   }
 }
 
-/// `fixes/{uid}` 문서 하나: 양육국이 고친 칸과 정해 준 이름
-typedef StaffFixes = ({Fixes cells, StaffName? name});
+/// `fixes/{uid}` 문서 하나: 양육국이 고친 칸, 정해 준 이름, 본인에게 글자를 묻는 문서
+typedef StaffFixes = ({Fixes cells, StaffName? name, String? ask});
 
-const StaffFixes noFixes = (cells: Fixes.empty, name: null);
+const StaffFixes noFixes = (cells: Fixes.empty, name: null, ask: null);
 
-StaffFixes _staffFixes(Map<String, dynamic>? m) => (cells: Fixes.fromMap(m?['cells']), name: StaffName.fromMap(m));
+StaffFixes _staffFixes(Map<String, dynamic>? m) => (
+  cells: Fixes.fromMap(m?['cells']),
+  name: StaffName.fromMap(m),
+  ask: m?['ask'] is String ? m!['ask'] as String : null,
+);
 
 /// 반 문서들을 출석부에 넣을 사람(확인됨)과 새로 들어온 사람(확인 전)으로 나눠요. [roll]이 null이면 모두 확인된 것.
 /// 꼭 같은 이름을 합치기 전에 나눠요: 모르는 사람이 같은 이름으로 들어와도 원래 사람을 가리지 않게.
@@ -128,19 +152,24 @@ enum RenameProblem {
         if (!names.containsKey(d.uid)) normalizeName(d.name),
     };
     if (!names.values.map(normalizeName).every(used.add)) return taken;
-    // 이름으로 반장을 정하던 예전 반은 이름을 바꾸면 역할이 풀려요
-    final byName = course.chiefUid.isEmpty && course.treasurerUid.isEmpty && course.staff.isEmpty;
-    if (byName && docs.any((d) => names.containsKey(d.uid) && course.leaderRole('', d.name) != null)) return leader;
-    return null;
+    return losesRole(course, docs.where((d) => names.containsKey(d.uid))) ? leader : null;
   }
+
+  /// 이름으로 반장을 정하던 예전 반(uid 없음)은 이름이 바뀌면 역할이 풀려요
+  static bool losesRole(Course course, Iterable<Member> people) =>
+      course.chiefUid.isEmpty &&
+      course.treasurerUid.isEmpty &&
+      course.staff.isEmpty &&
+      people.any((d) => course.leaderRole('', d.name) != null);
 }
 
 /// 같은 이름(띄어쓰기 무시)은 가장 최근 것만 남기고 이름 가나다순으로. 나머지는 [Member.older]에 담아요.
 /// 앱을 다시 깔면 익명 uid가 바뀌어 같은 사람 문서가 둘이 될 수 있어서예요.
+/// 양육국이 '다른 사람'이라고 한 폰([Member.ask])은 따로 둬요.
 List<Member> latestByName(Iterable<Member> members) {
   final byName = <String, List<Member>>{};
   for (final m in members) {
-    byName.putIfAbsent(normalizeName(m.name), () => []).add(m);
+    byName.putIfAbsent('${normalizeName(m.name)}${m.ask == null ? '' : '\n${m.uid}'}', () => []).add(m);
   }
   DateTime at(Member m) => m.updatedAt ?? DateTime(0);
   return [
@@ -263,6 +292,8 @@ class RosterRepository {
   Future<bool> mineExists(String cid, String uid) async =>
       (await _course(cid).collection('members').doc(uid).get(const GetOptions(source: Source.server))).exists;
 
+  CollectionReference<Map<String, dynamic>> _names(String cid) => _course(cid).collection('names');
+
   CollectionReference<Map<String, dynamic>> _fixes(String cid) => _course(cid).collection('fixes');
 
   static Map<String, StaffFixes> _fixesOf(QuerySnapshot<Map<String, dynamic>> s) => {
@@ -373,6 +404,7 @@ class RosterRepository {
     Iterable<String> uids, {
     ({String cid, String uid})? to,
     Course? course,
+    StaffName? name,
   }) async {
     CollectionReference<Map<String, dynamic>> scores(String c) => _course(c).collection('scores');
     if (to != null) {
@@ -383,7 +415,6 @@ class RosterRepository {
         Future.wait([for (final s in sources) scores(s.cid).doc(s.uid).get(server)]),
       ).wait;
       var fixes = Fixes.empty;
-      StaffName? name;
       for (final d in fixDocs) {
         final f = _staffFixes(d.data());
         fixes = fixes.fillFrom(f.cells);
@@ -474,27 +505,122 @@ class RosterRepository {
     await batch.commit();
   }
 
-  /// 양육국: 이름 정해 주기 ([names] = 사람마다 새 이름)와 [confirm]한 폰 확인을 한 번에.
+  /// 양육국: 이름 정해 주기([names] = 사람마다 새 이름, 둘을 서로 바꿀 때는 둘 다)와 [confirm]한 폰 확인을 한 번에.
   /// 정한 이름은 fixes에 둬서 옛 앱이 옛 이름을 다시 올려도 남아요. 옛 앱에도 바로 보이게 members에도 써요.
-  /// 부르기 전에 [RenameProblem.of]로 확인해요.
-  Future<void> rename(String cid, Map<Member, String> names, {Iterable<String> confirm = const []}) async {
-    final rollOn = confirm.isNotEmpty && await _roll.isOn();
+  /// [docs]는 그 반 문서 전부. 부르기 전에 [RenameProblem.of]로 확인해요.
+  /// 돌려주는 값을 다시 넣으면 되돌려져요([docs]도 함께, 그때는 [unconfirm]).
+  Future<({List<Member> docs, Map<Member, String> names})> rename(
+    String cid,
+    List<Member> docs,
+    Map<Member, String> names, {
+    Iterable<String> confirm = const [],
+    Iterable<String> unconfirm = const [],
+  }) async {
+    final rollOn = (confirm.isNotEmpty || unconfirm.isNotEmpty) && await _roll.isOn();
     final batch = _db.batch();
-    final changed = <String, String>{};
+    final changed = <String, Member>{};
+    final undo = <Member, String>{};
     for (final MapEntry(key: m, value: typed) in names.entries) {
       final name = typed.trim();
       if (name == m.name) continue;
-      changed[m.uid] = name;
+      final given = StaffName.next(name, m.rawName, m.staffName);
+      changed[m.uid] = m.renamed(given);
+      undo[changed[m.uid]!] = m.name;
       batch
         // cells는 안 보내요: 빈 값을 보내면 고친 칸이 지워져요
         ..set(_fixes(cid).doc(m.uid), {
-          ...StaffName.next(name, m.rawName, m.staffName).toMap(),
+          ...given.toMap(),
           'updatedAt': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true))
         ..update(_course(cid).collection('members').doc(m.uid), {'name': name});
     }
-    if (changed.isNotEmpty) await _renameLeaders(batch, cid, changed);
+    final after = [for (final d in docs) changed[d.uid] ?? d];
+    if (changed.isNotEmpty) {
+      await _renameLeaders(batch, cid, {for (final m in changed.values) m.uid: m.name});
+      // 본인이 고르는 창에서 비운 글자는 다시 고를 수 있고, 새로 쓴 글자는 못 고르게
+      final ids = {
+        for (final m in changed.values) NameLetters.idOf(m.name),
+        for (final m in names.keys) NameLetters.idOf(m.name),
+      };
+      for (final id in ids) {
+        final doc = await _names(cid).doc(id).get(const GetOptions(source: Source.server));
+        if (doc.exists) batch.set(_names(cid).doc(id), _letters(id, doc, after, changed.keys.toSet()).toMap());
+      }
+    }
+    if (rollOn) {
+      if (confirm.isNotEmpty) _roll.addTo(batch, confirm);
+      if (unconfirm.isNotEmpty) _roll.removeFrom(batch, unconfirm);
+    }
+    await batch.commit();
+    return (docs: after, names: undo);
+  }
+
+  /// 글자 문서를 지금 이름들([docs])에 맞춰요. [fresh] = 이름이 막 바뀐 폰(고른 글자도 새로), [ask] = 새로 물을 폰.
+  static NameLetters _letters(
+    String id,
+    DocumentSnapshot<Map<String, dynamic>> doc,
+    List<Member> docs,
+    Set<String> fresh, [
+    Set<String> ask = const {},
+  ]) {
+    final before = NameLetters.fromMap(doc.data());
+    final here = {
+      for (final d in docs)
+        if (NameLetters.idOf(d.name) == id) d.uid: splitLetter(d.name).letter,
+    };
+    final picks = {
+      for (final e in before.picks.entries)
+        if (here[e.key] case final now?) e.key: fresh.contains(e.key) ? now : e.value,
+      for (final u in ask) u: '',
+    };
+    return NameLetters(
+      picks: picks,
+      taken: {
+        for (final e in here.entries)
+          if (!picks.containsKey(e.key) && e.value.isNotEmpty) e.value,
+      },
+    );
+  }
+
+  /// 양육국이 '다른 사람'이라고 한 [people] 중에서 글자를 물어볼 폰: 글자가 없거나, 글자까지 똑같은 사람.
+  static List<Member> toAsk(List<Member> people) => [
+    for (final m in people)
+      if (splitLetter(m.name).letter.isEmpty ||
+          people.any((o) => o.uid != m.uid && normalizeName(o.name) == normalizeName(m.name)))
+        m,
+  ];
+
+  /// 다른 사람: [people]을 확인하고([confirm]), 본인들이 앱에서 A, B…를 고르게 해요. [docs]는 그 반 문서 전부.
+  Future<void> askLetters(
+    String cid,
+    List<Member> docs,
+    List<Member> people, {
+    Iterable<String> confirm = const [],
+  }) async {
+    final rollOn = confirm.isNotEmpty && await _roll.isOn();
+    final asked = {for (final m in toAsk(people)) m.uid};
+    final id = NameLetters.idOf(people.first.name);
+    final doc = await _names(cid).doc(id).get(const GetOptions(source: Source.server));
+    final batch = _db.batch()..set(_names(cid).doc(id), _letters(id, doc, docs, const {}, asked).toMap());
+    for (final u in asked) {
+      batch.set(_fixes(cid).doc(u), {'ask': id, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+    }
     if (rollOn) _roll.addTo(batch, confirm);
+    await batch.commit();
+  }
+
+  /// [askLetters] 되돌리기. 그사이 이미 고른 사람의 이름은 그대로예요.
+  Future<void> unaskLetters(String cid, List<Member> people, {Iterable<String> unconfirm = const []}) async {
+    final rollOn = unconfirm.isNotEmpty && await _roll.isOn();
+    final asked = [for (final m in toAsk(people)) m.uid];
+    final batch = _db.batch()
+      ..update(_names(cid).doc(NameLetters.idOf(people.first.name)), {
+        for (final u in asked) 'picks.$u': FieldValue.delete(),
+      });
+    for (final u in asked) {
+      batch.update(_fixes(cid).doc(u), {'ask': FieldValue.delete()});
+    }
+    if (rollOn) _roll.removeFrom(batch, unconfirm);
     await batch.commit();
   }
 
@@ -555,7 +681,18 @@ class RosterRepository {
       batch.delete(_course(cid).collection('leaders').doc(o.uid));
     }
     await _clearLeaders(batch, cid, {for (final o in from) o.uid: o.name});
-    await _passFixes(batch, cid, [for (final o in from) o.uid], to: (cid: cid, uid: to.uid));
+    // 새 폰에 글자 없이 '김철수'로 적었으면 쓰던 이름(김철수A)을 이어서 써요
+    final before = splitLetter(to.name).letter.isEmpty
+        ? from.where((o) => splitLetter(o.name).letter.isNotEmpty && sameNameOrPlain(o.name, to.name)).firstOrNull
+        : null;
+    if (before != null) batch.update(_course(cid).collection('members').doc(to.uid), {'name': before.name});
+    await _passFixes(
+      batch,
+      cid,
+      [for (final o in from) o.uid],
+      to: (cid: cid, uid: to.uid),
+      name: before == null ? null : StaffName.next(before.name, to.rawName, to.staffName),
+    );
     if (rollOn) _roll.addTo(batch, [to.uid]);
     await batch.commit();
   }

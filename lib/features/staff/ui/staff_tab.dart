@@ -16,6 +16,7 @@ import '../../export/data/share_excel.dart';
 import '../../feedback/logic/feedback_providers.dart';
 import '../../feedback/ui/feedback_screens.dart';
 import '../../home/logic/home_providers.dart';
+import '../../newcomer/ui/newcomer_sheet.dart';
 import '../../notice/ui/notice_screens.dart';
 import '../../roster/ui/roster_tab.dart';
 import '../../roster/ui/users_screen.dart';
@@ -150,6 +151,7 @@ class _StaffTabState extends ConsumerState<StaffTab> {
       child: ListView(
         padding: AppLayout.listPadding(context),
         children: [
+          const NewcomerCard(),
           if (end != null) _vacationCard(),
           if (books != null && books.isNotEmpty) ...[
             _weekHeader(books, today, end),

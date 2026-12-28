@@ -39,6 +39,9 @@ class RollRepository {
     ),
   );
 
+  /// 폰에 남은 값만 보고 있는지 (인터넷이 없을 때). 명단 구독을 같이 써서 더 읽지 않아요.
+  Stream<bool> watchFromCache() => _ok.snapshots(includeMetadataChanges: true).map((d) => d.metadata.isFromCache);
+
   /// 명단을 쓰고 있는지. 없는 문서를 고치면 batch가 통째로 거절돼서 먼저 확인해요. 인터넷이 없으면 예외.
   Future<bool> isOn() async {
     try {

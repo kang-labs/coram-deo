@@ -199,7 +199,8 @@ export function unregistered(course, members, fixes, week, today) {
   // 같은 이름은 마지막에 올린 폰만
   const latest = new Map();
   for (const [uid, m] of members) {
-    const name = bare(nameOf(m, fixes.get(uid)));
+    // 양육국이 '다른 사람'이라고 한 폰(ask)은 이름이 같아도 따로
+    const name = bare(nameOf(m, fixes.get(uid))) + (fixes.get(uid)?.ask ? `\n${uid}` : '');
     const old = latest.get(name);
     if (!old || (Date.parse(m.updatedAt) || 0) > (Date.parse(old.m.updatedAt) || 0)) latest.set(name, { uid, m });
   }

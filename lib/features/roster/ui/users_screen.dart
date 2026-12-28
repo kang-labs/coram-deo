@@ -11,6 +11,9 @@ import '../../../core/local_storage.dart';
 import '../../../core/models/course.dart';
 import '../../course/logic/course_providers.dart';
 import '../../course/ui/course_picker_screen.dart' show CourseGroupHeader, groupCourses;
+import '../../newcomer/logic/newcomer_providers.dart';
+import '../../newcomer/ui/out_people.dart';
+import '../../newcomer/ui/same_name_sheet.dart';
 import '../../staff/logic/class_book.dart';
 import '../data/roster_repository.dart';
 import '../logic/roster_providers.dart';
@@ -142,10 +145,30 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                   for (final u in shown) _UserTile(entry: u, all: all)
                 else
                   ..._byCourse(shown, all),
+                const _OutPeopleRow(),
               ],
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// 맨 아래 조용한 '내보낸 사람 N명'. 아무도 없으면 안 보여요.
+class _OutPeopleRow extends ConsumerWidget {
+  const _OutPeopleRow();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = ref.watch(outPeopleProvider).valueOrNull?.length ?? 0;
+    if (count == 0) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: TextButton(
+        style: TextButton.styleFrom(foregroundColor: context.palette.inkSoft, minimumSize: const Size.fromHeight(48)),
+        onPressed: () => showOutPeopleSheet(context),
+        child: KeepAllText('내보낸 사람 $count명'),
       ),
     );
   }
@@ -224,11 +247,7 @@ class _SamePersonCard extends ConsumerWidget {
             gap: 8,
             first: FilledButton(onPressed: () => _same(context, ref), child: const KeepAllText('같은 사람')),
             second: OutlinedButton(
-              onPressed: () => showInfoDialog(
-                context,
-                title: '이름으로 나눠 주세요',
-                body: '두 사람에게 설정 맨 위 이름을 눌러 뒤에 A, B를 붙여 달라고 해 주세요. (예: ${member.name}A)\n그러면 출석부에 따로 나와요.',
-              ),
+              onPressed: () => showSameNameSheet(context, course, member),
               child: const KeepAllText('다른 사람'),
             ),
           ),

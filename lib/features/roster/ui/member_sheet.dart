@@ -9,15 +9,18 @@ import '../../../app/text/keep_all.dart';
 import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
+import '../../../core/phone_code.dart';
 import '../../course/logic/course_providers.dart';
 import '../../course/ui/course_picker_screen.dart' show CourseGroupHeader, groupCourses;
+import '../../newcomer/ui/rename_sheet.dart';
 import '../../staff/logic/class_book.dart';
+import '../data/name_letters.dart';
 import '../data/roster_repository.dart';
 import '../logic/roster_providers.dart';
 import 'link_records.dart';
 
 /// 관리자 '사용자 관리'에서 사람을 누르면 올라오는 창: 반·마지막으로 올린 날,
-/// '데이터 가져와 주기'(앱을 다시 깐 사람에게 예전 기록을 넣어 줘요), '반 옮기기', '출석부에서 지우기'(잘못 들어온 사람).
+/// '이름 바꾸기', '데이터 가져와 주기'(앱을 다시 깐 사람에게 예전 기록을 넣어 줘요), '반 옮기기', '출석부에서 지우기'(잘못 들어온 사람).
 /// [courseMembers]는 그 반 출석부 전체예요(가져올 기록 후보). [phoneCid]는 그 폰이 아직 있는 반(옮기기 상자가 있을 때).
 Future<void> showMemberSheet(
   BuildContext context,
@@ -28,7 +31,9 @@ Future<void> showMemberSheet(
 }) => showAppSheet(
   context,
   scrollable: true,
-  builder: (_) => _MemberSheet(course: course, member: m, courseMembers: courseMembers, phoneCid: phoneCid),
+  builder: (_) => SheetPages(
+    first: _MemberSheet(course: course, member: m, courseMembers: courseMembers, phoneCid: phoneCid),
+  ),
 );
 
 /// 서버가 거절한 이유별 안내 (권한 거부는 인터넷 문제가 아니라 서버 규칙·관리자 로그인 문제예요)
@@ -154,17 +159,56 @@ class _MemberSheet extends ConsumerWidget {
     final c = importCandidates(courseMembers, member);
     final canImport = c.sameName.isNotEmpty || c.others.isNotEmpty;
     final phone = phoneCid;
+    final twin = member.older.isNotEmpty || splitLetter(member.name).letter.isNotEmpty || member.ask != null;
     return ListView(
       shrinkWrap: true,
       padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
       children: [
-        Text(member.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+        Wrap(
+          spacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(member.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+            // 이름이 같거나 A, B로 나뉜 사람은 누구 폰인지 헷갈려서 폰 코드도
+            if (twin)
+              Semantics(
+                label: '폰 코드 ${phoneCode(member.uid)}',
+                excludeSemantics: true,
+                child: MutedText(
+                  phoneCode(member.uid),
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+              ),
+          ],
+        ),
         const SizedBox(height: 4),
         MutedText(course.fullTitle, style: const TextStyle(fontSize: 13)),
         MutedText(memberDocLine(member), style: const TextStyle(fontSize: 13)),
         if (c.sameName.isNotEmpty)
           MutedText('같은 이름 예전 기록 ${c.sameName.length}개 (앱을 다시 깔았거나 동명이인이면 생겨요)', style: const TextStyle(fontSize: 13)),
-        const SizedBox(height: 16),
+        const SizedBox(height: 4),
+        InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => SheetPages.of(context).push(RenamePage(course: course, member: member)),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Icon(LucideIcons.pencil, size: 18, color: context.palette.inkSoft),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: MutedText(
+                    '이름 바꾸기',
+                    keepWords: true,
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                Icon(LucideIcons.chevronRight, color: context.palette.hint),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
         FilledButton.icon(
           onPressed: canImport ? () => _import(context, ref) : null,
           icon: const Icon(LucideIcons.rotateCcw),

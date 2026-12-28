@@ -181,7 +181,7 @@ void main() {
     expect(find.textContaining('출석부 그림으로 저장'), findsOneWidget);
   });
 
-  testWidgets('출석부: 번호 안 보이고 이름 눌러도 창 없음', (tester) async {
+  testWidgets('출석부: 번호 안 보이고 이름을 누르면 사람 창 (양육국만)', (tester) async {
     tester.view.physicalSize = const Size(1080, 4000);
     tester.view.devicePixelRatio = 2.7;
     addTearDown(tester.view.reset);
@@ -191,7 +191,10 @@ void main() {
     ]);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [todayProvider.overrideWith(_FixedToday.new)],
+        overrides: [
+          todayProvider.overrideWith(_FixedToday.new),
+          phoneCourseProvider.overrideWith((ref, uid) async => null),
+        ],
         child: MaterialApp(
           theme: AppTheme.of(AppThemeId.fallback),
           home: Scaffold(
@@ -201,12 +204,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('이순신').first);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('지울까요'), findsNothing);
     expect(find.textContaining('총점이나 체크 칸을 누르면'), findsOneWidget);
     expect(find.textContaining('newUid'), findsNothing);
     expect(find.textContaining('예전'), findsNothing);
+    await tester.tap(find.text('이순신').first);
+    await tester.pumpAndSettle();
+    expect(findKr('이름 바꾸기'), findsOneWidget);
+    expect(find.textContaining('지울까요'), findsNothing);
   });
 
   test('사용자 관리: 이름순·반 순서, 이름 찾기, 가져올 기록 후보(같은 이름 먼저, 빈 기록·본인 빼기)', () {

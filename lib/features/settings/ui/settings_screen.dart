@@ -10,6 +10,7 @@ import '../../../app/sheets.dart';
 import '../../../app/text/keep_all.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets.dart';
+import '../../../core/phone_code.dart';
 import '../../admin/logic/admin_providers.dart';
 import '../../archive/ui/past_books_screen.dart';
 import '../../backup/ui/backup_sheet.dart';
@@ -19,6 +20,7 @@ import '../../course/ui/course_picker_screen.dart';
 import '../../feedback/ui/feedback_screens.dart';
 import '../../install/ui/install_guide.dart';
 import '../../record/logic/record_providers.dart';
+import '../../roster/logic/roster_providers.dart';
 import '../../staff/ui/staff_login_screen.dart';
 import '../../theme/logic/theme_providers.dart';
 import 'guide_sheet.dart';
@@ -87,13 +89,14 @@ class SettingsScreen extends ConsumerWidget {
           end: LucideIcons.pencil,
           label: '내 이름 바꾸기, ${name.isEmpty ? '아직 안 적었어요' : name}',
           onTap: () async {
+            final uid = ref.read(memberUidProvider).valueOrNull;
             final v = await showTextInputDialog(
               context,
               title: '내 이름',
               initialValue: name,
               label: '이름',
               hint: '예: 홍길동',
-              helper: nameHelper,
+              helper: uid == null ? nameHelper : '내 폰 코드 ${phoneCode(uid)}',
             );
             if (v != null) await ref.read(myNameProvider.notifier).set(v);
           },

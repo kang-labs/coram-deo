@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
+import '../../../app/text/keep_all.dart';
 import '../../../app/widgets.dart';
 import '../../../core/firebase_providers.dart';
 import '../../../core/web_env.dart';
@@ -16,13 +17,18 @@ import '../../course/logic/course_providers.dart';
 import '../../course/ui/course_picker_screen.dart';
 import '../../feedback/ui/feedback_screens.dart';
 import '../../install/ui/install_guide.dart';
+import '../../newcomer/logic/roll_providers.dart';
+import '../../newcomer/ui/letter_dialog.dart';
+import '../../newcomer/ui/waiting_icon.dart';
 import '../../notice/data/notice_repository.dart';
 import '../../notice/data/push_service.dart';
 import '../../notice/logic/notice_providers.dart';
 import '../../notice/ui/notice_screens.dart';
 import '../../record/logic/record_providers.dart';
+import '../../roster/data/name_letters.dart';
 import '../../roster/logic/roster_providers.dart';
 import '../../settings/ui/settings_screen.dart';
+import '../../staff/logic/class_book.dart';
 import '../../staff/logic/staff_providers.dart';
 import '../../staff/ui/staff_tab.dart';
 import '../../vacation/ui/vacation_view.dart';
@@ -141,12 +147,23 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   /// 앱을 자주 오가도 15분에 한 번만 물어요(문서 몇 개 읽기라 사용량·배터리 부담이 작아요).
   DateTime? _serverCheckedAt;
 
+  /// 마지막으로 반 현황(새로 들어온 사람 포함)을 새로 읽은 때
+  DateTime? _classesReadAt;
+
   /// 앱을 열거나 돌아올 때: 관리자가 출석부에서 지웠으면 알리고 반 고르기부터,
   /// 예전 기록을 돌려줬으면 빈 칸에 채우고 알려요.
   Future<void> _checkServer() async {
     final now = DateTime.now();
+    if (_classesReadAt == null) {
+      _classesReadAt = now;
+    } else if (now.difference(_classesReadAt!) > const Duration(hours: 3) && ref.read(isManagerProvider)) {
+      // 오래 켜 둔 양육국 폰에도 새로 들어온 사람이 보이게
+      _classesReadAt = now;
+      ref.invalidate(classDataProvider);
+    }
     if (_serverCheckedAt != null && now.difference(_serverCheckedAt!) < const Duration(minutes: 15)) return;
     _serverCheckedAt = now;
+    if (ref.read(waitingProvider).valueOrNull ?? false) ref.invalidate(waitingProvider);
     // 옮기기를 먼저 봐요: 옮긴 뒤에는 옛 반 문서가 없어져 '지워졌다'로 잘못 알 수 있어서예요
     final (:moved, :pending) = await takeMove(ref);
     if (pending) return;
@@ -183,6 +200,33 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           '체크 기록은 이 폰에 그대로 있어요.',
     );
     if (mounted) await ref.read(selectedCourseIdProvider.notifier).clear();
+  }
+
+  Future<void> _takeName(String? name) async {
+    if (name == null) return;
+    await ref.read(myNameProvider.notifier).set(name);
+    if (mounted) _tellName(name);
+  }
+
+  void _tellName(String name) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: KeepAllText('$name(으)로 바꿨어요.')));
+
+  /// 이번에 앱을 켜고 이미 물었는지. 닫으면 다음에 앱을 켤 때 다시 물어요.
+  bool _letterAsked = false;
+
+  Future<void> _askLetter(LetterQuestion? q) async {
+    if (q == null || !mounted) return;
+    if (q.picked.isNotEmpty) {
+      // 고른 뒤 이름을 저장하기 전에 앱이 꺼졌거나, 글자를 뺀 이름으로 되돌렸을 때
+      if (splitLetter(q.name).letter.isEmpty) await _takeName('${plainName(q.name)}${q.picked}');
+      return;
+    }
+    if (_letterAsked) return;
+    _letterAsked = true;
+    final name = await showLetterDialog(context, q);
+    // 확인됐다는 뜻이라 느낌표도 다시 봐요
+    ref.invalidate(waitingProvider);
+    if (name != null && mounted) _tellName(name);
   }
 
   @override
@@ -236,6 +280,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ref.watch(memberSyncProvider);
     final manager = ref.watch(isManagerProvider);
     ref.watch(pushSyncProvider);
+    // 같은 이름: 양육국이 정해 준 이름을 받고, 물어볼 것이 있으면 물어요
+    ref.listen(givenNameProvider, (_, name) => _takeName(name));
+    ref.listen(letterQuestionProvider, (_, q) => _askLetter(q.valueOrNull));
     final badges = {HomeTab.notice: ref.watch(unreadNoticesProvider), HomeTab.staff: ref.watch(staffTodoProvider)};
     final shown = [
       for (final t in HomeTab.values)
@@ -268,6 +315,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         toolbarHeight: toolbarHeightFor(context, subtitle: subtitle, base: wide ? 44 : 64),
         title: _HomeTitle(title: title, sub: sub, subStyle: subtitle),
         actions: [
+          if (tab != HomeTab.staff) const WaitingIcon(),
           IconButton(
             tooltip: '설정',
             onPressed: () =>

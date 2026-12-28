@@ -21,7 +21,9 @@ import '../../week/logic/week_math.dart';
 import '../../week/logic/week_providers.dart';
 import '../../week/ui/week_range_text.dart';
 import '../data/roster_repository.dart';
+import '../logic/roster_providers.dart';
 import 'fix_sheet.dart';
+import 'member_sheet.dart';
 import 'remind_card.dart';
 
 /// 넓은 화면(가로·폴드 펼침) 기준. 체크표와 같게.
@@ -30,7 +32,7 @@ const double _wideWidth = 600;
 /// 반 출석부: 주차를 고르면 반 사람들 × 항목 표.
 /// 반장·총무(내 기록 > 우리 반)는 보기만 하고, 안 적은 사람에게 등록 알림을 보낼 수 있어요. 점수는 안 보여요.
 /// [manage]면(양육국·관리자) 칸과 총점을 눌러 고치고, 검토·그림 저장·엑셀 공유도 해요.
-/// 사람 관리(기록 가져와 주기·지우기)는 '사용자 관리'에서 해요.
+/// 이름을 누르면 사람 창(이름 바꾸기, 기록 가져와 주기, 반 옮기기, 지우기)이 떠요.
 class RosterView extends ConsumerStatefulWidget {
   const RosterView({
     super.key,
@@ -174,6 +176,7 @@ class _RosterViewState extends ConsumerState<RosterView> {
               // 같은 이름은 최근 것만 보여서, 숨은 사람이 있을 수 있다고 알려요
               if (editable && r.member.older.isNotEmpty) '같은 이름 ${r.member.older.length + 1}명',
             ].join('\n'),
+            onTap: editable ? () => _openMember(r.member, members) : null,
           ),
       ],
       cellBuilder: (i, item, part, metrics) {
@@ -202,6 +205,12 @@ class _RosterViewState extends ConsumerState<RosterView> {
         return editable ? _editable(m, item, part, cell) : cell;
       },
     );
+  }
+
+  /// 양육국: 이름을 누르면 사람 창 (이름 바꾸기, 반 옮기기 등). 폰이 아직 다른 반에 있는지는 옮기기 전에 알아야 해요.
+  Future<void> _openMember(Member m, List<Member> members) async {
+    final phoneCid = await ref.read(phoneCourseProvider(m.uid).future);
+    if (mounted) await showMemberSheet(context, _c, m, members, phoneCid: phoneCid);
   }
 
   Future<void> _save(List<Member> members) {

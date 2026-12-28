@@ -13,6 +13,7 @@ import '../../record/data/course_record.dart';
 import '../../record/data/fixes.dart';
 import '../../record/logic/record_providers.dart';
 import '../../newcomer/logic/roll_providers.dart';
+import '../data/name_letters.dart';
 import '../data/roster_repository.dart';
 
 bool get _firebaseReady => firebaseReady;
@@ -23,6 +24,27 @@ final rosterRepositoryProvider = Provider<RosterRepository>((ref) => RosterRepos
 final adminRosterRepositoryProvider = Provider<RosterRepository>(
   (ref) => RosterRepository(ref.watch(adminFirestoreProvider)),
 );
+
+/// 이름을 바꾸거나 나눌 때 쓰는 그 반 문서 전부 (확인 전인 사람까지, 창을 열 때마다 새로)
+final freshDocsProvider = FutureProvider.autoDispose.family<List<Member>, String>(
+  (ref, cid) => ref.watch(adminRosterRepositoryProvider).fetchDocs(cid),
+);
+
+/// [uid] 폰이 아직 앱에서 고른 채로 있는 반 (옮기기 상자가 있는 반). 없거나 못 읽으면 null.
+final phoneCourseProvider = FutureProvider.autoDispose.family<String?, String>((ref, uid) async {
+  final repo = ref.watch(adminRosterRepositoryProvider);
+  try {
+    final courses = await ref.watch(allCoursesProvider.future);
+    final moves = await Future.wait([for (final c in courses) repo.fetchMoves(c.id)])
+        .timeout(const Duration(seconds: 5));
+    for (final (i, m) in moves.indexed) {
+      if (m.containsKey(uid)) return courses[i].id;
+    }
+  } catch (e) {
+    debugPrint('폰이 있는 반을 못 읽었어요: $e');
+  }
+  return null;
+});
 
 /// 이 폰의 익명 uid. 처음이면 익명 로그인(구글 계정 필요 없음). 실패하면(오프라인 등) null.
 final memberUidProvider = FutureProvider<String?>((ref) async {
@@ -92,16 +114,49 @@ final myFixesProvider = Provider<Fixes>((ref) {
   return fresh ?? ref.watch(localStoreProvider).fixes(cid);
 });
 
-/// 양육국이 정해 줘서 내 이름을 바꿔야 하면 새 이름, 아니면 null. HomeShell이 듣고 폰의 이름을 바꿔요.
-final givenNameProvider = Provider<String?>((ref) {
+/// 내 폰에 온 양육국의 말 (정해 준 이름, 글자를 묻는 문서). 반을 막 바꿔 새로 읽는 중이면 null.
+final _myStaffFixesProvider = Provider<StaffFixes?>((ref) {
   if (!firebaseReady) return null;
   final server = ref.watch(_serverFixesProvider);
-  // 반을 막 바꿨으면 이전 반 값이 남아 있을 수 있어요
-  final given = server.isLoading ? null : server.valueOrNull?.name;
+  return server.isLoading ? null : server.valueOrNull;
+});
+
+/// 양육국이 정해 줘서 내 이름을 바꿔야 하면 새 이름, 아니면 null. HomeShell이 듣고 폰의 이름을 바꿔요.
+final givenNameProvider = Provider<String?>((ref) {
+  final given = ref.watch(_myStaffFixesProvider)?.name;
   final mine = ref.watch(myNameProvider);
   final name = given?.of(mine) ?? mine;
   return mine.isEmpty || name == mine ? null : name;
 });
+
+/// 동명이인이라 본인에게 묻는 것. [picked]는 이미 고른 글자(아직이면 '').
+typedef LetterQuestion = ({String cid, String id, String uid, String name, String picked, Set<String> used});
+
+/// 양육국이 '다른 사람'이라고 해서 내 이름 뒤 글자를 물어봐야 하면 그 질문, 아니면 null.
+/// 평소에는 서버를 더 읽지 않고, 물어볼 것이 있는 폰만 문서 하나를 읽어요. 인터넷이 없으면 안 물어요.
+final letterQuestionProvider = FutureProvider<LetterQuestion?>((ref) async {
+  final cid = ref.watch(selectedCourseIdProvider);
+  final id = ref.watch(_myStaffFixesProvider.select((f) => f?.ask));
+  final name = ref.watch(myNameProvider);
+  // 양육국이 이름까지 정해 줬으면 그 이름을 써요
+  final given = ref.watch(givenNameProvider);
+  if (cid == null || id == null || given != null || name.isEmpty || NameLetters.idOf(name) != id) return null;
+  final repo = ref.watch(nameLetterRepositoryProvider);
+  final uid = await ref.watch(memberUidProvider.future);
+  if (uid == null) return null;
+  try {
+    final doc = await repo.fetch(cid, id);
+    final picked = doc.picks[uid];
+    return picked == null ? null : (cid: cid, id: id, uid: uid, name: name, picked: picked, used: doc.usedBy(uid));
+  } catch (e) {
+    debugPrint('이름 뒤 글자를 물을 문서를 못 읽었어요: $e');
+    return null;
+  }
+});
+
+final nameLetterRepositoryProvider = Provider<NameLetterRepository>(
+  (ref) => NameLetterRepository(ref.watch(firestoreProvider)),
+);
 
 /// 화면에 보여 줄 내 기록: 내가 체크한 값 위에 양육국이 고친 칸을 겹친 것
 final shownRecordProvider = Provider<CourseRecord>(

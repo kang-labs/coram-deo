@@ -143,6 +143,9 @@ test('안 적은 사람: 양육국이 이름을 정해 준 두 사람은 합치�
   const fixes = new Map([['a', { name: '김철수A', nameFrom: ['김철수'] }]]);
   assert.deepEqual(unregistered(course(), m, new Map(), 1, '2026-10-14'), ['b']);
   assert.deepEqual(unregistered(course(), m, fixes, 1, '2026-10-14'), ['a', 'b']);
+  // '다른 사람'이라고 했지만 본인이 아직 글자를 안 골랐을 때도
+  const asked = new Map(['a', 'b'].map((uid) => [uid, { ask: 'n_x' }]));
+  assert.deepEqual(unregistered(course(), m, asked, 1, '2026-10-14'), ['a', 'b']);
 });
 
 test('등록 알림: 확인 전인 사람은 빼고, 이름이 같아도 원래 사람에게 보냄. 명단이 없으면 모두', async () => {

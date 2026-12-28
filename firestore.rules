@@ -251,7 +251,10 @@ service cloud.firestore {
       match /fixes/{uid} {
         allow read: if isManager() || isLeader() || (request.auth != null && request.auth.uid == uid);
         allow create, update: if isManager()
-          && request.resource.data.keys().hasOnly(['cells', 'updatedAt', 'name', 'nameFrom'])
+          && request.resource.data.keys().hasOnly(['cells', 'updatedAt', 'name', 'nameFrom', 'ask'])
+          // 본인에게 글자를 묻는 문서 (names/{id})
+          && (!('ask' in request.resource.data)
+            || (request.resource.data.ask is string && request.resource.data.ask.size() <= 300))
           && (!('cells' in request.resource.data)
             || (request.resource.data.cells is map && request.resource.data.cells.size() <= 60))
           // 양육국이 정해 준 이름과 그 전에 쓰던 이름들
@@ -259,6 +262,24 @@ service cloud.firestore {
             || (request.resource.data.name is string
               && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 20
               && request.resource.data.nameFrom is list && request.resource.data.nameFrom.size() <= 10));
+        allow delete: if isManager();
+      }
+
+      // 동명이인: 양육국이 '다른 사람'이라고 한 폰들이 이름 뒤 글자를 골라요. picks = {익명 uid: 글자(아직이면 '')}, taken = 이미 쓰는 글자.
+      // 만들기는 양육국만, 읽기는 물어본 폰만. 그 폰은 빈 자기 칸을 남이 안 쓴 글자로 한 번만 채울 수 있어요.
+      match /names/{nameId} {
+        allow read: if isManager() || (request.auth != null && request.auth.uid in resource.data.picks);
+        allow create, update: if isManager()
+          && request.resource.data.keys().hasOnly(['picks', 'taken', 'updatedAt'])
+          && request.resource.data.picks is map && request.resource.data.picks.size() <= 26
+          && request.resource.data.taken is list && request.resource.data.taken.size() <= 26;
+        allow update: if request.auth != null && !isOut(request.auth.uid)
+          && resource.data.picks.get(request.auth.uid, 'x') == ''
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['picks'])
+          && request.resource.data.picks.diff(resource.data.picks).affectedKeys().hasOnly([request.auth.uid])
+          && request.resource.data.picks[request.auth.uid].matches('^[A-Z]$')
+          && !(request.resource.data.picks[request.auth.uid] in resource.data.picks.values())
+          && !(request.resource.data.picks[request.auth.uid] in resource.data.taken);
         allow delete: if isManager();
       }
 

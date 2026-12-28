@@ -299,6 +299,25 @@ def newcomers() -> None:
     check("양육국: 21자 이름", put("courses/n1/fixes/nb", {**given, "name": "가" * 21}, staff, "updatedAt"), False)
     check("본인: 정해 준 이름 바꾸기", put("courses/n1/fixes/na", given, a, "updatedAt"), False)
 
+    letters = "courses/n1/names/n_x"
+    pick = lambda uid, letter, tok: commit([write(letters, {"picks": {uid: letter}}, [f"picks.{uid}"])], tok)  # noqa: E731
+    check("훈련생: 글자 문서 만들기", put(letters, {"picks": {"na": ""}, "taken": []}, a, "updatedAt"), False)
+    check("양육국: 두 폰에 글자 묻기", put(letters, {"picks": {"na": "", "nb": ""}, "taken": ["C"]}, staff, "updatedAt"), True)
+    check("양육국: 묻는다고 폰에 알리기", put("courses/n1/fixes/nb", {"ask": "n_x"}, staff, "updatedAt", merge=True), True)
+    check("물어본 폰: 글자 문서 읽기", get(letters, a), True)
+    check("안 물어본 폰: 글자 문서 읽기", get(letters, u := token("nc")), False)
+    check("안 물어본 폰: 글자 고르기", pick("nc", "D", u), False)
+    check("훈련생: 글자 문서 목록", list_("courses/n1/names", a), False)
+    check("물어본 폰: 이미 쓰는 글자", pick("na", "C", a), False)
+    check("물어본 폰: 글자가 아닌 것", pick("na", "AB", a), False)
+    check("물어본 폰: 남의 글자 고르기", pick("nb", "A", a), False)
+    check("물어본 폰: 글자와 함께 다른 칸도", commit([write(letters, {"picks": {"na": "A"}, "taken": []}, ["picks.na", "taken"])], a), False)
+    check("물어본 폰: 글자 고르기", pick("na", "A", a), True)
+    check("물어본 폰: 두 번 고르기", pick("na", "B", a), False)
+    check("다른 폰: 방금 고른 글자", pick("nb", "A", b), False)
+    check("다른 폰: 남은 글자", pick("nb", "B", b), True)
+    check("양육국: 글자 바꿔 주기", put(letters, {"picks": {"na": "B", "nb": "A"}, "taken": []}, staff, "updatedAt"), True)
+
 
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
