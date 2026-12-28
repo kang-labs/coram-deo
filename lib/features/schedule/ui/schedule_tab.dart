@@ -75,6 +75,7 @@ class ScheduleTab extends ConsumerWidget {
                 // 글자를 크게 키우면 배지가 아랫줄로
                 Wrap(
                   alignment: WrapAlignment.spaceBetween,
+                  spacing: 8,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Wrap(
