@@ -248,9 +248,10 @@ class RecordGrid extends StatelessWidget {
                       r.title,
                       style: TextStyle(fontSize: m.titleFont, fontWeight: FontWeight.w800),
                     ),
-                    if (r.subtitle != null)
+                    if (r.subtitle?.isNotEmpty ?? false)
                       Text(
                         r.subtitle!,
+                        textAlign: TextAlign.center,
                         style: TextStyle(fontSize: m.subtitleFont, color: p.inkSoft, fontWeight: FontWeight.w600),
                       ),
                   ],

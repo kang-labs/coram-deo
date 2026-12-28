@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:coram_deo/app/app.dart';
@@ -102,6 +103,7 @@ Future<ProviderContainer> _pumpApp(
   required Stream<SemesterState?> state,
   Stream<Course?>? course,
   Stream<int?>? semester,
+  FakeFirestore? db,
   Map<String, Object>? saved,
   Size size = const Size(360, 780),
   double scale = 1,
@@ -119,7 +121,11 @@ Future<ProviderContainer> _pumpApp(
       sharedPreferencesProvider.overrideWithValue(prefs),
       semesterStateProvider.overrideWith((ref) => state),
       if (semester != null) semesterProvider.overrideWith((ref) => semester),
-      currentCourseProvider.overrideWith((ref) => course ?? Stream.value(fakeCourse())),
+      // [db]를 주면 앱이 쓰는 대로: 폰 사본 먼저, 그다음 서버
+      if (db != null)
+        firestoreProvider.overrideWithValue(db)
+      else
+        currentCourseProvider.overrideWith((ref) => course ?? Stream.value(fakeCourse())),
       allCoursesProvider.overrideWith((ref) => Stream.value([fakeCourse()])),
       todayProvider.overrideWith(() => _Today(_after)),
     ],
@@ -291,6 +297,38 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(VacationView), findsOneWidget);
       expect(find.byType(ThisWeekTab), findsNothing);
+    });
+
+    testWidgets('폰에 있는 반 사본이 먼저 와도 방학인지 알기 전에는 체크 화면이 안 보여요', (tester) async {
+      final state = StreamController<SemesterState?>()..add(const SemesterState(semester: 0, fromCache: true));
+      addTearDown(state.close);
+      final container = await _pumpApp(
+        tester,
+        state: state.stream,
+        db: FakeFirestore()..server = FakeServer.offline, // 서버 답이 없어요
+        saved: {'rec.jedae2': _attended(), 'snap.jedae2': jsonEncode(fakeCourse().toMap())},
+        settle: false,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(container.read(currentCourseProvider).valueOrNull?.id, 'jedae2');
+      expect(find.byType(ThisWeekTab), findsNothing);
+      state.add(_vacation);
+      await tester.pumpAndSettle();
+      expect(find.byType(VacationView), findsOneWidget);
+      expect(findKr('방금 마친 훈련'), findsOneWidget);
+    });
+
+    testWidgets('반 바꾸기 안내: 방학에는 출석부에서 이름이 빠진다고 하지 않아요', (tester) async {
+      for (final (state, leaves) in [(_training, true), (_vacation, false)]) {
+        await _pumpApp(tester, state: Stream.value(state));
+        await tester.tap(find.byTooltip('설정'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('반 바꾸기'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('출석부에서 이름이 빠져요'), leaves ? findsOneWidget : findsNothing);
+        expect(find.textContaining('기록은 반마다 따로 남아 있어요'), leaves ? findsNothing : findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
     testWidgets('기록은 그대로: 훈련 → 방학 → 다시 열기, 체크한 직후 방학, 방학 → 새 학기', (tester) async {
@@ -813,6 +851,50 @@ void main() {
             expect(tester.takeException(), isNull);
             await tester.pumpWidget(const SizedBox());
           }
+        });
+
+        testWidgets('같은 이름 안내: 방학 반 현황과 출석부 $name', (tester) async {
+          final twin = Member(
+            uid: _long.chiefUid,
+            name: '홍길동',
+            record: CourseRecord.empty,
+          ).withOlder([const Member(uid: 'old', name: '홍길동', record: CourseRecord.empty)]);
+          final ClassScores scores = (template: CourseTemplate.standard, changes: const {}, reviews: const {});
+          await _pumpStaff(
+            tester,
+            const StaffTab(),
+            docs: _ended,
+            courses: [_long],
+            size: size,
+            scale: scale,
+            overrides: [
+              classBooksProvider.overrideWith(
+                (ref) async => [
+                  (course: _long, members: [twin], scores: scores),
+                ],
+              ),
+            ],
+          );
+          expect(tester.takeException(), isNull);
+          await tester.scrollUntilVisible(
+            find.textContaining('같은 이름이 둘 이상이에요'),
+            200,
+            scrollable: find.byType(Scrollable).last,
+          );
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox());
+          await _pumpStaff(
+            tester,
+            Scaffold(
+              body: RosterView(course: _long, members: AsyncData([twin]), manage: true, scores: AsyncData(scores)),
+            ),
+            docs: _ended,
+            courses: [_long],
+            size: size,
+            scale: scale,
+          );
+          expect(tester.takeException(), isNull);
+          expect(find.textContaining('같은 이름 2명', skipOffstage: false), findsOneWidget);
         });
 
         testWidgets('양육국 탭, 반과 학기, 종료 창과 알림 $name', (tester) async {

@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/push_config.dart';
+import 'topic_book.dart';
 
 /// 받을 알림 주제: 전체, 내 반, 나(등록 알림), 관리자면 피드백. push/worker.mjs와 같은 이름이에요.
 Set<String> pushTopics(String? courseId, String uid, {bool admin = false}) => {
@@ -30,11 +31,15 @@ class PushException implements Exception {
 
 /// 폰 알림 켜기·주제 맞추기·보내기
 class PushService {
-  PushService(this._prefs);
+  PushService(this._prefs) : _topics = TopicBook(_prefs);
 
   final SharedPreferences _prefs;
+  final TopicBook _topics;
 
-  static const _topicsKey = 'push.topics', _tokenKey = 'push.token', _askedKey = 'push.asked';
+  static const _askedKey = 'push.asked';
+
+  /// 맞추기를 부른 차례 (번호를 받는 사이 반을 또 바꿨으면 앞의 것은 그만둬요)
+  int _turn = 0;
 
   /// 이 앱에서 알림을 쓸 수 있는지 (서버를 아직 안 정했으면 false)
   static bool get available => pushUrl.isNotEmpty && (!kIsWeb || webPushKey.isNotEmpty);
@@ -60,37 +65,37 @@ class PushService {
   /// 받는 주제를 지금 반과 로그인에 맞춰요. 달라진 것만 바꿔요. [admin]은 관리자로 로그인했을 때 그 구글 로그인.
   Future<void> sync(String? courseId, User user, {User? admin}) async {
     if (!await isOn()) return;
+    final turn = ++_turn;
     final want = pushTopics(courseId, user.uid, admin: admin != null);
-    var have = (_prefs.getStringList(_topicsKey) ?? const []).toSet();
     final token = await _fcm.getToken(vapidKey: kIsWeb ? webPushKey : null);
-    if (token == null) return;
-    // 새 폰으로 옮겨 오면(백업 복원) 설정은 남아도 주제는 처음부터 다시 받아야 해요
-    if (token != _prefs.getString(_tokenKey)) have = {};
-    final add = want.difference(have), remove = have.difference(want);
-    if (add.isEmpty && remove.isEmpty) return;
-    if (kIsWeb) {
-      // 웹은 주제를 스스로 못 골라서 알림 서버가 대신 해 줘요
-      // 피드백 주제는 관리자 로그인으로만 넣어 줘요
-      if (admin != null && add.remove(adminTopic)) {
-        await _call('topics', admin, {
+    if (token == null || turn != _turn) return;
+    await _topics.sync(token, want, (add, remove) async {
+      if (kIsWeb) {
+        // 웹은 주제를 스스로 못 골라서 알림 서버가 대신 해 줘요
+        // 피드백 주제는 관리자 로그인으로만 넣어 줘요
+        final forAdmin = admin != null && add.contains(adminTopic);
+        if (forAdmin) {
+          await _call('topics', admin, {
+            'token': token,
+            'add': [adminTopic],
+            'remove': const <String>[],
+          });
+        }
+        await _call('topics', user, {
           'token': token,
-          'add': [adminTopic],
-          'remove': const <String>[],
+          'add': [
+            for (final t in add)
+              if (!forAdmin || t != adminTopic) t,
+          ],
+          'remove': [...remove],
         });
+      } else {
+        await Future.wait([
+          for (final t in add) _fcm.subscribeToTopic(t),
+          for (final t in remove) _fcm.unsubscribeFromTopic(t),
+        ]);
       }
-      await _call('topics', user, {
-        'token': token,
-        'add': [...add],
-        'remove': [...remove],
-      });
-    } else {
-      await Future.wait([
-        for (final t in add) _fcm.subscribeToTopic(t),
-        for (final t in remove) _fcm.unsubscribeFromTopic(t),
-      ]);
-    }
-    await _prefs.setString(_tokenKey, token);
-    await _prefs.setStringList(_topicsKey, [...want]);
+    });
   }
 
   /// 올린 공지를 폰 알림으로 보내기 (서버가 보낸 사람의 권한을 확인하고 공지를 직접 읽어 보내요)

@@ -198,7 +198,7 @@ service cloud.firestore {
         // 관리자: 반을 옮길 때 새 반에 사본을 바로 만들어요
         allow create, update: if (isManager() || (request.auth != null && request.auth.uid == uid))
           && request.resource.data.keys().hasOnly(['name', 'record', 'updatedAt', 'device'])
-          // 기기 종류 (시험 운영 기간에만 앱이 올려요, 없어도 돼요)
+          // 기기 종류 (1.2.x 앱만 올려요, 없어도 돼요)
           && (!('device' in request.resource.data) || (request.resource.data.device is string && request.resource.data.device.size() <= 10))
           && request.resource.data.name is string
           && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 20
@@ -207,7 +207,7 @@ service cloud.firestore {
           && (request.resource.data.updatedAt == request.time
             || (isManager() && resource != null && request.resource.data.updatedAt == resource.data.updatedAt))
           && exists(/databases/$(database)/documents/courses/$(courseId));
-        // 본인: 반을 잘못 골랐다가 바꿀 때 빈 기록 지우기
+        // 본인: 반을 바꿀 때 예전 반에서 빠지기
         allow delete: if isManager() || (request.auth != null && request.auth.uid == uid);
       }
 

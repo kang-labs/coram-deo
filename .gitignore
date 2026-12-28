@@ -53,3 +53,6 @@ app.*.map.json
 # Firebase 배포 캐시, 로컬 미리보기 설정
 .firebase/
 .claude/
+
+# 알림 서버 도구(wrangler)가 만드는 폴더 (계정 정보)
+push/.wrangler/

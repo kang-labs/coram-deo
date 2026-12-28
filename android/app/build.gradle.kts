@@ -9,16 +9,16 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Play 스토어 업로드 키 (보안 파일은 git 밖 작업 폴더의 Security에만 둬요: Documents/Security/Android_upload_key)
+// Play 스토어 업로드 키 (보안 파일은 git 밖 작업 폴더의 secrets/coram_deo 에만 둬요)
 // 환경 변수 CORAM_UPLOAD_SIGN=1 일 때만 이 키로 서명해요(Play에 올릴 AAB용).
 // 그 밖의 빌드(GitHub APK, 기기 설치)는 지금처럼 debug 키라서, 이미 깔린 앱 위에 덮어 설치가 돼요.
-val uploadKeyDir = rootProject.file("../../../../Security/Android_upload_key")
+val uploadKeyDir = rootProject.file("../../../secrets/coram_deo")
 val uploadKeyFile = uploadKeyDir.resolve("coram-deo-upload.jks")
 val uploadKeyProps = uploadKeyDir.resolve("coram-deo-key.properties")
 val useUploadKey = System.getenv("CORAM_UPLOAD_SIGN") == "1"
 if (useUploadKey && !(uploadKeyFile.exists() && uploadKeyProps.exists())) {
     // 키 없이 debug 서명 AAB가 만들어져 Play에 잘못 올라가는 일을 막아요
-    throw GradleException("업로드 키가 없어요: ${uploadKeyDir.path} 에 coram-deo-upload.jks 와 coram-deo-key.properties 가 있어야 해요.")
+    throw GradleException("업로드 키가 없어요: ${uploadKeyDir.path} 에 coram-deo-upload.jks 와 coram-deo-key.properties 가 있어야 해요. 예전 위치(Security/Android_upload_key)에 있으면 옮겨 주세요.")
 }
 val uploadKeyValues = Properties().apply { if (useUploadKey) uploadKeyProps.inputStream().use { load(it) } }
 

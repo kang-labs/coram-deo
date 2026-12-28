@@ -124,7 +124,7 @@
 
 ## Play 스토어 준비 (2026-10-22)
 
-- 업로드 키: `Documents/Security/Android_upload_key/coram-deo-upload.jks`(alias upload, PKCS12, ~2054), 비밀번호 `coram-deo-key.properties`(storePassword·keyPassword). git·claude_data·Project 밖.
+- 업로드 키: `secrets/coram_deo/coram-deo-upload.jks`(2026-12-23부터, 예전 `Security/Android_upload_key`)(alias upload, PKCS12, ~2054), 비밀번호 `coram-deo-key.properties`(storePassword·keyPassword). git 밖.
 - `android/app/build.gradle.kts`: 환경 변수 `CORAM_UPLOAD_SIGN=1`이면 업로드 키로 release 서명(키 없으면 GradleException), 아니면 debug. 평소 APK(GitHub·기기)는 debug라 기존 설치 위에 덮어 설치 가능.
 - Firebase Android 앱 SHA-1: debug `f9:82:33…d2:05`, 업로드 `67:48:F2…93:BF`. Play 앱 서명 키 SHA-1은 첫 업로드 뒤 추가할 것.
 - 결정(2026-10-22): 개인 계정(비공개 테스트 12명·14일), 기록 내보내기 없음, Play 정식 공개 뒤 GitHub 배포 정리, 앱 서명 키는 Google 관리(기본).
@@ -166,7 +166,7 @@
 - 서버 사본 보관 2년: 무료 요금제라 Cloud Functions 대신 관리자 화면이 하루 한 번(`staleCleanedAt`) `deleteStale` — updatedAt 2년 지난 members(+leaders)와 at 2년 지난 restores 삭제. 원본은 폰에.
 - 테마 '다크'(검정·회색, OLED 배터리) 추가. '미드나잇'은 네이비 다크.
 - Play 앱 서명 키 SHA-1·SHA-256 Firebase 등록(이제 4개).
-- 기기 종류 (1.2.6, 2026-10-26, 시험 운영 기간만): `lib/core/device_kind.dart` `collectDeviceKind`가 true면 members에 `device`(android/iphone/web) 같이 올림(sent payload에 넣어 새 버전은 한 번 다시 올림), 사용자 관리 줄 앞에 표시. 정식 출시 때 false + privacy.html '기기 종류' 줄·삭제 목록 '(기기 종류 포함)' 지우기. 규칙은 device 없어도 받음.
+- 기기 종류 (1.2.6~1.2.x 시험 운영 때만, **1.3.0부터 끔**): `lib/core/device_kind.dart` `collectDeviceKind = false`. 올리지도, 보여 주지도, 반을 옮길 때 넣지도 않음. 서버 `members`에 남은 `device`는 그 사람이 새 앱으로 한 번 열면(올리는 내용이 달라져 다시 올림) 없어지고, 안 연 사람 것은 2년 정리 때 지워짐. privacy.html에서도 뺌. 규칙은 옛 앱 때문에 device를 계속 받음.
 
 ## 반장·총무를 출석부에서 고르기 (1.2.9, 2026-11-03)
 
@@ -186,7 +186,7 @@
 
 - 새 칸 종류 `PartType.score`('점수 (+숫자)', 값 = int 1~999, 0·빈칸 = 없음). `isDaily`는 이제 `this == days`(예전엔 choices 비었는지라 score와 겹침), `isScore`.
 - 입력 `_ScoreInput`(part_inputs): 버튼 '점수 적기' / '+10' → 숫자 창(3자리, 비우면 지움), 주 시작 전엔 막힘. 표·출석부(`RecordCellView`, FittedBox)·주별 보기(`BigValue`)는 `scoreText` = '+n'. 점수 칸에 예전 ○/X/· 문자열이 있으면 그 기호로 보여 줌(`onlyFor`도 남김).
-- 기본 항목 task = score(dotReason 없앰), seed.py 같이. 서버 8개 반은 `python tool/dev/task_to_score.py`로 바꿈(items만, updateTime 조건). 옛 앱은 모르는 종류를 mark로 읽어 ○/X/·로 보임, 숫자 값은 빈칸.
+- 기본 항목 task = score(dotReason 없앰), seed.py 같이. 서버 8개 반은 `tool/dev/task_to_score.py`로 바꿈(끝나서 지움, git 기록에 있음)(items만, updateTime 조건). 옛 앱은 모르는 종류를 mark로 읽어 ○/X/·로 보임, 숫자 값은 빈칸.
 
 ## 양육국 관리 (2026-12-22)
 
@@ -201,7 +201,7 @@
 - 새 폰 이어 주기: 사용자 관리의 '같은 사람인가요?'. 자동으로 잇지 않아요.
 - 공지: 제목 20자, 내용 100자, 네 줄까지(앱과 규칙이 같음). 폰 알림은 `push/`(준비는 `push/README.md`). `lib/core/push_config.dart`가 비어 있으면 알림 단추가 꺼져 있고 공지는 앱 안에서만 보여요.
 - 엑셀: `export/data/roster_excel.dart`. 한 반은 요약 + 주마다 시트, 전체는 반마다 시트.
-- 규칙 시험 392개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
+- 규칙 시험 393개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
 - 실제 서버 없이 보기: 에뮬레이터를 켜고 `python tool/dev/emu_setup.py`, 앱은 `--dart-define=USE_FIREBASE_EMULATOR=true`. 포트가 겹치면 환경 변수·dart-define `FIRESTORE_PORT`, `AUTH_PORT`.
 - 출시 순서: 양육국·관리자 폰부터 새 앱 → 규칙 배포 → 국장 등록. 새 규칙은 숫자 비밀번호 로그인을 거절해요. 그다음 Firebase 콘솔 > Authentication > 로그인 방법에서 이메일/비밀번호를 꺼요(남의 이메일로 계정을 미리 만드는 것 막기).
 
@@ -218,3 +218,15 @@
 - 시험용 `test/helpers/fake_firestore.dart`: 저장소가 실제로 쓰는 값을 봄(확인·인터넷 없음·권한 없음).
 - 일찍 끝낸 반의 점수: 하지 않은 남은 주는 날짜가 지나면 빈칸으로 계산됨. 양육국이 반 편집에서 남은 주를 휴강으로 표시하면 빠짐.
 - 출시 순서: 양육국 폰에 새 앱 설치 → 규칙 배포 → 그다음에만 '훈련 종료하기'. 규칙을 배포하기 전에는 로그인이 맞아도 서버가 거절해서 '종료하지 못했어요'가 나옴.
+
+## 점검에서 나온 것 고침 (2026-12-23)
+
+- 반 삭제: 사람 기록(members·moves·restores·reviews)이 있으면 막고 숨기기 안내(`hasRecords`). 반 문서만 지우면 아래 기록이 서버에 영영 남아서.
+- 반을 바꾸면(`leaveCourseProvider`) 기록이 있어도 예전 반 members에서 빠짐. 단, 같은 학기일 때만(지난 학기 출석부는 그대로). 방학에는 기록이나 고친 칸이 있으면 안 빼고(마친 반 출석부에서 기록이 사라지지 않게), 빈 반만 뺌. 고친 칸·바꾼 총점·leaders는 남아서 돌아오면 이어짐.
+- `moveMember`: 새 반에 본인 문서가 더 최근이면(`already`) 새 반은 그대로 두고 옛 반에서만 뺌, 상자 없음, 고친 칸도 안 옮김. 아니면 새 반에 있던 칸을 먼저로 합침.
+- 반 저장(`CourseRepository.save`)은 `leaders`를 안 보냄(merge). 반장·총무는 `saveLeaders`와 `_clearLeaders`(비우기만)만 바꿈. 그래서 편집 화면을 열어 둔 사이 비운 역할도 저장으로 되살아나지 않음.
+- `deleteStale`: 사본 없이 남은 fixes(updatedAt)·scores(weeks의 at)도 2년 지나면 지움. 사본이 있는 사람 것은 오래돼도 남김(지우면 폰의 고친 칸도 풀림).
+- `currentCourseProvider`: 폰 사본을 먼저 보여 주고, 캐시의 '없음'은 건너뜀(웹은 캐시가 없어서 느리면 '반을 찾을 수 없어요'가 나왔음). 사본이 먼저 와도 체크 화면은 `vacationProvider`가 정해진 뒤에만 보임.
+- 반 현황은 반마다 `classDataProvider(cid)`. 출석부를 보고 오면 그 반만 새로 읽음, 당기면 전부.
+- 같은 이름이 둘이면 양육국 출석부 이름 아래 '같은 이름 N명', 반 카드에 안내.
+- 서버 흐름 시험: `test/roster_repository_test.dart` (fake_cloud_firestore, 시험에만 씀).

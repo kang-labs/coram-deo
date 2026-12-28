@@ -236,6 +236,12 @@ void main() {
     expect([for (final d in c.others) d.uid], ['kim', 'ahn']);
   });
 
+  test('기기 종류는 정식 출시부터 안 써요: 예전 앱이 올려 둔 값도 안 보여요', () {
+    expect(collectDeviceKind, isFalse);
+    final m = Member.fromDoc('u', const {'name': '김철수', 'record': <String, dynamic>{}, 'device': 'iphone'});
+    expect(m!.device, isNull);
+  });
+
   testWidgets('사용자 관리 화면 320dp: 반 이름 옆에, 찾기, 긴 반 이름도 넘침 없음', (tester) async {
     tester.view.physicalSize = const Size(320 * 2.7, 2000);
     tester.view.devicePixelRatio = 2.7;

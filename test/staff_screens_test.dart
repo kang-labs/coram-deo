@@ -120,6 +120,58 @@ void main() {
     });
   }
 
+  testWidgets('같은 이름이 둘이면 출석부 이름 아래와 반 카드에 알림 (반장·총무에게는 안 보임)', (tester) async {
+    final twins = [
+      _members.first,
+      _members.last.withOlder([_members.last]),
+    ];
+    RosterView view(bool manage) =>
+        RosterView(course: fakeCourse(), members: AsyncData(twins), manage: manage, scores: AsyncData(_scores));
+    await _pump(tester, Scaffold(body: view(true)), width: 320);
+    expect(tester.takeException(), isNull);
+    expect(find.text('같은 이름 2명'), findsOneWidget);
+    await _pump(tester, Scaffold(body: view(false)), width: 320);
+    expect(find.text('같은 이름 2명'), findsNothing);
+    await _pump(
+      tester,
+      ClassCard(
+        book: (course: fakeCourse(), members: twins, scores: _scores),
+        week: 6,
+        today: DateTime.utc(2026, 10, 14),
+        onTap: () {},
+      ),
+      width: 320,
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.textContaining('같은 이름이 둘 이상이에요 (1명)'), findsOneWidget);
+  });
+
+  test('반 현황: 출석부를 보고 돌아오면 그 반만 새로 읽음', () async {
+    final reads = <String>[];
+    final c = ProviderContainer(
+      overrides: [
+        allCoursesProvider.overrideWith(
+          (ref) => Stream.value([
+            for (final id in ['a', 'b']) fakeCourse().copyWith(id: id),
+          ]),
+        ),
+        semesterProvider.overrideWith((ref) => Stream.value(0)),
+        templatesProvider.overrideWith((ref) => Stream.value(const {})),
+        classDataProvider.overrideWith((ref, cid) async {
+          reads.add(cid);
+          return (members: _members, changes: const <String, Map<int, ScoreChange>>{}, reviews: const <int, Review>{});
+        }),
+      ],
+    );
+    addTearDown(c.dispose);
+    c.listen(classBooksProvider, (_, _) {});
+    await c.read(classBooksProvider.future);
+    expect(reads, ['a', 'b']);
+    c.invalidate(classDataProvider('a'));
+    expect(await c.read(classBooksProvider.future), hasLength(2));
+    expect(reads, ['a', 'b', 'a']);
+  });
+
   testWidgets('출석부: 총점을 누르면 지금 점수로 열리고, 숫자를 바꿔 저장', (tester) async {
     final fake = await _pump(tester, _roster(), width: 1200);
     expect(find.text('총점'), findsOneWidget);
@@ -147,9 +199,16 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('총점'), findsNothing);
     expect(find.text('6주차 출석을 아직 안 적은 사람'), findsOneWidget);
-    // 알림 서버를 아직 안 정했으면 단추가 꺼져 있어요
-    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '1명에게 등록 알림 보내기')).onPressed, isNull);
-    expect(find.text('폰 알림을 아직 준비하는 중이에요.'), findsOneWidget);
+    // 알림 서버를 정했으니 단추가 켜져 있고, 누르면 바로 보내지 않고 먼저 물어봐요
+    expect(find.text('폰 알림을 아직 준비하는 중이에요.'), findsNothing);
+    final remind = find.widgetWithText(OutlinedButton, '1명에게 등록 알림 보내기');
+    expect(tester.widget<OutlinedButton>(remind).onPressed, isNotNull);
+    await tester.ensureVisible(remind);
+    await tester.pumpAndSettle();
+    await tester.tap(remind);
+    await tester.pumpAndSettle();
+    expect(find.text('등록 알림을 보낼까요?'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('과정 틀 320dp: 숫자를 눌러 바꾸고 저장', (tester) async {

@@ -2,10 +2,10 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 
 import 'web_env.dart';
 
-/// 시험 운영 기간에만 켜요: 기록을 올릴 때 기기 종류도 같이 올려 관리자 '사용자 관리'에 보여요.
-/// 정식 출시 때 false로 바꾸고, 개인정보처리방침(web/privacy.html) '기기 종류' 줄도 지워요.
+/// 시험 운영 기간에만 켰어요: 기록을 올릴 때 기기 종류도 같이 올려 관리자 '사용자 관리'에 보여요.
+/// 정식 출시(1.3.0)부터 꺼요. 다시 켜려면 개인정보처리방침(web/privacy.html)에 '기기 종류'를 먼저 적어요.
 /// (서버 규칙은 device가 없어도 받아 주므로 그대로 둬도 돼요)
-const collectDeviceKind = true;
+const collectDeviceKind = false;
 
 /// 기기 종류 (서버 members 문서의 `device`)
 enum DeviceKind {

@@ -99,15 +99,31 @@ class _NoticesTabState extends ConsumerState<NoticesTab> {
   /// 폰 알림이 켜졌는지. 확인하기 전에는 null.
   bool? _pushOn;
 
+  /// 폰 설정에서 알림을 켜거나 끄고 돌아왔을 때 다시 확인해요
+  AppLifecycleListener? _resume;
+
   @override
   void initState() {
     super.initState();
     if (PushService.available) {
-      // 아이폰 사파리 탭은 알림 기능이 아예 없어 실패해요. 꺼진 것으로 보고 켜는 방법을 안내해요.
-      ref.read(pushServiceProvider).isOn().catchError((_) => false).then((on) {
-        if (mounted) setState(() => _pushOn = on);
-      });
+      _resume = AppLifecycleListener(onResume: _checkPush);
+      _checkPush();
     }
+  }
+
+  @override
+  void dispose() {
+    _resume?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkPush() async {
+    // 아이폰 사파리 탭은 알림 기능이 아예 없어 실패해요. 꺼진 것으로 보고 켜는 방법을 안내해요.
+    final on = await ref.read(pushServiceProvider).isOn().catchError((_) => false);
+    if (!mounted || on == _pushOn) return;
+    final turnedOn = on && _pushOn == false;
+    setState(() => _pushOn = on);
+    if (turnedOn) ref.invalidate(pushSyncProvider);
   }
 
   Future<void> _turnOn() async {
@@ -139,6 +155,12 @@ class _NoticesTabState extends ConsumerState<NoticesTab> {
 
   @override
   Widget build(BuildContext context) {
+    // 처음 열 때 권한 창에 답한 뒤에도 다시 확인해요 (이 탭은 답하기 전에 미리 만들어져요)
+    if (PushService.available) {
+      ref.listen(pushSyncProvider, (_, s) {
+        if (!s.isLoading) _checkPush();
+      });
+    }
     final async = ref.watch(noticesProvider);
     final courses = ref.watch(allCoursesProvider).valueOrNull ?? const <Course>[];
     final manager = ref.watch(isManagerProvider);

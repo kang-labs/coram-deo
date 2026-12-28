@@ -36,6 +36,9 @@ extension ClassBookScore on ClassBook {
     return n;
   }
 
+  /// 같은 이름이 둘 이상인 사람 수 ('같은 사람인가요?'를 물어볼 수)
+  int get sameNames => members.where((m) => m.older.isNotEmpty).length;
+
   /// 그 주 사람별 총점 (검토할 때 저장하고, 나중에 달라졌는지 비교해요)
   Map<String, int> totals(int week, DateTime today) => {for (final m in members) m.uid: total(m, week, today)};
 }
@@ -49,10 +52,26 @@ final templatesProvider = StreamProvider<Map<String, CourseTemplate>>((ref) {
   return ref.watch(scoreRepositoryProvider).watchTemplates();
 });
 
-/// 지금 학기 모든 반. 실시간 구독 대신 열 때와 당길 때만 읽어요(무료 사용량).
+/// 반 하나의 사람·바꾼 총점·검토. 실시간 구독 대신 한 번만 읽어요(무료 사용량).
+/// 새로 읽기는 invalidate: 반 하나만 고쳤으면 그 반만, 당겨서 새로 고칠 때는 전부.
+final classDataProvider =
+    FutureProvider.family<
+      ({List<Member> members, Map<String, Map<int, ScoreChange>> changes, Map<int, Review> reviews}),
+      String
+    >((ref, cid) async {
+      // 로그아웃했다 다시 들어오면 새로 읽어요
+      ref.watch(isManagerProvider);
+      final repo = ref.watch(scoreRepositoryProvider);
+      final (members, changes, reviews) = await (
+        ref.watch(adminRosterRepositoryProvider).fetchMembers(cid),
+        repo.fetchChanges(cid),
+        repo.fetchReviews(cid),
+      ).wait;
+      return (members: members, changes: changes, reviews: reviews);
+    });
+
+/// 지금 학기 모든 반
 final classBooksProvider = FutureProvider.autoDispose<List<ClassBook>>((ref) async {
-  final roster = ref.watch(adminRosterRepositoryProvider);
-  final repo = ref.watch(scoreRepositoryProvider);
   final (_, _, templates) = await (
     ref.watch(allCoursesProvider.future),
     ref.watch(semesterProvider.future),
@@ -62,11 +81,7 @@ final classBooksProvider = FutureProvider.autoDispose<List<ClassBook>>((ref) asy
   return Future.wait([
     for (final c in courses)
       () async {
-        final (members, changes, reviews) = await (
-          roster.fetchMembers(c.id),
-          repo.fetchChanges(c.id),
-          repo.fetchReviews(c.id),
-        ).wait;
+        final (:members, :changes, :reviews) = await ref.watch(classDataProvider(c.id).future);
         final template = templates[CourseTemplate.idOf(c)] ?? CourseTemplate.standard;
         return (course: c, members: members, scores: (template: template, changes: changes, reviews: reviews));
       }(),
