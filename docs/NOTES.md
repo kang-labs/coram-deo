@@ -39,7 +39,7 @@
 - 체크표: 첫 열(주차) 고정, 나머지 가로 스크롤. 여러 칸 항목은 머리를 두 줄(항목 이름 / 칸 이름). 이번 주 줄 강조, 휴강 주 흐리게. 줄을 누르면 그 주 '이번 주'로.
   - 표 표시: 고리(했어요)·시계(지각)·엑스(안 했어요) 아이콘, days = 한 날 수(0이면 빈칸).
 - 일정표: 주차 + 추가 줄(개강·졸업예배)을 날짜순으로. 주차를 누르면 그 주로.
-- 설정: 반 바꾸기(시트), 내 이름(앱바에 기수·학기 · 이름으로 표시), 기록요령, 테마, 피드백 보내기, 양육국 로그인.
+- 설정: 맨 위 이름(연필, 앱바에 기수·학기 · 이름으로 표시)·반(바꾸기 아이콘, 시트), 기록요령, 지난 출석부, 기록 저장·불러오기, 테마, 피드백 보내기, 양육국 로그인. 줄은 `_SettingRow` 목록(묶음별)으로 그려요.
 - 앱바: 반 이름 + '기수·학기 · 내 이름'(모든 탭 공통).
 
 ## 반과 학기 (양육국 > 관리)
@@ -102,7 +102,7 @@
 - 주소 https://coram-deo-biblekang.web.app (Firebase Hosting, `build/web`). Firebase 웹 앱 `1:188449985743:web:cb60bd56ccb1c61a7413ba`, `firebase_options.dart`의 `web`.
 - 기록은 `shared_preferences` → 브라우저 localStorage(`flutter.` 접두). 서버로 가지 않음.
 - `lib/core/web_env.dart`: `isBrowserTab`(홈 화면 아이콘이 아니면 true), `isAppleDevice`, `requestPersistentStorage()`(main에서 기다리지 않고 호출). 안드로이드는 stub.
-- `features/install/ui/install_guide.dart`: 브라우저 탭이면 반 고르기·홈 화면 맨 위에 안내 띠(닫으면 이번 실행 동안만 숨김), 설정에 '홈 화면에 추가하는 방법'(웹만). 아이폰/안드로이드 단계가 다름.
+- `features/install/ui/install_guide.dart`: 브라우저 탭이면 반 고르기·홈 화면 맨 위에 안내 띠(닫으면 이번 실행 동안만 숨김), 설정에 '홈 화면에 추가'(웹만). 아이폰/안드로이드 단계가 다름.
 - 아이폰은 사파리와 홈 화면 아이콘의 저장 공간이 따로라 아이콘에서 반을 처음 다시 골라야 함.
 - 관리자 로그인: 웹은 `signInWithPopup`. 콘솔에서 Google 로그인 사용 설정이 되어 있어야 함(실기기 확인 안 함).
 - 아이콘: 언덕 위 십자가 — 남색(#2F3E5C) 바탕, 흰(#F6F7F9) 십자가, 회청색(#5E7A99) 언덕. `python tool/dev/make_icons.py`로 안드로이드(mipmap-*/ic_launcher.png 둥근 사각형, mipmap-anydpi-v26 적응형: 전경 언덕+십자가 72/108배, 배경 @color/ic_launcher_background, monochrome은 십자가만)와 웹(Icon-*, maskable 0.8배, apple-touch 꽉 찬 사각형, favicon)을 한 번에 다시 만든다. 세로 막대는 언덕 속까지 그려 아래가 묻히게.

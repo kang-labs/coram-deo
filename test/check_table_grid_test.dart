@@ -97,7 +97,7 @@ void main() {
     await tester.tap(find.text('이미지로 저장'));
     await tester.pumpAndSettle();
     expect(find.text('이름을 먼저 적어 주세요'), findsOneWidget);
-    expect(find.textContaining('설정 > 내 이름'), findsOneWidget);
+    expect(find.textContaining('설정 맨 위 이름'), findsOneWidget);
     expect(saver.saved, isEmpty);
   });
 }

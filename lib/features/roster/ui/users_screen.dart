@@ -227,7 +227,7 @@ class _SamePersonCard extends ConsumerWidget {
               onPressed: () => showInfoDialog(
                 context,
                 title: '이름으로 나눠 주세요',
-                body: '두 사람에게 설정 > 내 이름에서 이름 뒤에 A, B를 붙여 달라고 해 주세요. (예: ${member.name}A)\n그러면 출석부에 따로 나와요.',
+                body: '두 사람에게 설정 맨 위 이름을 눌러 뒤에 A, B를 붙여 달라고 해 주세요. (예: ${member.name}A)\n그러면 출석부에 따로 나와요.',
               ),
               child: const KeepAllText('다른 사람'),
             ),

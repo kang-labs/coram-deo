@@ -72,6 +72,8 @@ void showInstallGuideSheet(BuildContext context) {
       padding: const EdgeInsets.fromLTRB(AppLayout.sidePadding, 0, AppLayout.sidePadding, 16),
       children: [
         CardHeader(icon: LucideIcons.squarePlus, title: apple ? '아이폰 홈 화면에 추가하기' : '홈 화면에 추가하기', tone: Tone.warm),
+        const SizedBox(height: 8),
+        const MutedText('앱처럼 아이콘으로 열어요.'),
         const SizedBox(height: 16),
         for (final (i, s) in steps.indexed)
           Padding(

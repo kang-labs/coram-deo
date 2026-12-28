@@ -60,7 +60,7 @@ class CoursePickerScreen extends ConsumerWidget {
   }
 }
 
-/// 설정 > 반 바꾸기: 아래에서 올라오는 창으로 반 목록
+/// 설정 맨 위 반 줄: 아래에서 올라오는 창으로 반 목록
 Future<void> showCoursePickerSheet(BuildContext context, WidgetRef ref) {
   return showAppSheet(
     context,

@@ -34,6 +34,7 @@ import 'package:coram_deo/features/week/ui/this_week_tab.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/fake_course.dart';
@@ -323,7 +324,7 @@ void main() {
         await _pumpApp(tester, state: Stream.value(state));
         await tester.tap(find.byTooltip('설정'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('반 바꾸기'));
+        await tester.tap(find.byIcon(LucideIcons.arrowLeftRight));
         await tester.pumpAndSettle();
         expect(find.textContaining('출석부에서 이름이 빠져요'), leaves ? findsOneWidget : findsNothing);
         expect(find.textContaining('기록은 반마다 따로 남아 있어요'), leaves ? findsNothing : findsOneWidget);

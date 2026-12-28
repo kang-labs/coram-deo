@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'helpers/kr_finders.dart';
 import 'helpers/fake_course.dart';
 
 /// 오늘을 2026-10-14(수)로 고정 → 제자대학2학기 6주차(10/11~10/17)
@@ -217,7 +218,7 @@ void main() {
       await tester.tap(find.byTooltip('설정'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: '설정');
-      expect(find.text('피드백 보내기'), findsOneWidget);
+      expect(findKr('피드백 보내기'), findsOneWidget);
       tester.state<NavigatorState>(find.byType(Navigator).first).pop();
       await tester.pumpAndSettle();
       await tester.tap(find.text('체크표'));

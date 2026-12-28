@@ -157,7 +157,7 @@ class _SaveImageButtonState extends ConsumerState<_SaveImageButton> {
   Future<void> _save() async {
     final name = ref.read(myNameProvider).trim();
     if (name.isEmpty) {
-      await showInfoDialog(context, title: '이름을 먼저 적어 주세요', body: '저장하는 그림에 이름이 들어가요.\n설정 > 내 이름에 이름을 적고 다시 눌러 주세요.');
+      await showInfoDialog(context, title: '이름을 먼저 적어 주세요', body: '저장하는 그림에 이름이 들어가요.\n설정 맨 위 이름을 눌러 적고 다시 눌러 주세요.');
       return;
     }
     setState(() => _saving = true);

@@ -1,5 +1,6 @@
 // 글자를 크게 키워도 넘치거나 낱말 가운데에서 끊기지 않는지
 import 'package:coram_deo/app/app.dart';
+import 'package:coram_deo/app/text/keep_all.dart';
 import 'package:coram_deo/app/theme.dart';
 import 'package:coram_deo/core/local_storage.dart';
 import 'package:coram_deo/core/models/course.dart';
@@ -16,6 +17,7 @@ import 'package:coram_deo/features/roster/logic/roster_providers.dart';
 import 'package:coram_deo/features/roster/ui/roster_tab.dart';
 import 'package:coram_deo/features/roster/ui/users_screen.dart';
 import 'package:coram_deo/features/schedule/ui/schedule_tab.dart';
+import 'package:coram_deo/features/settings/ui/settings_screen.dart';
 import 'package:coram_deo/features/score/ui/template_screens.dart';
 import 'package:coram_deo/features/staff/logic/class_book.dart';
 import 'package:coram_deo/features/staff/logic/staff_providers.dart';
@@ -26,6 +28,7 @@ import 'package:coram_deo/features/week/logic/week_providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -43,6 +46,11 @@ class _GridPicked extends TableViewController {
 class _FixedToday extends TodayController {
   @override
   DateTime build() => DateTime.utc(2026, 10, 14); // 6주차
+}
+
+class _LongName extends MyNameController {
+  @override
+  String build() => _longName;
 }
 
 final _members = [
@@ -103,8 +111,22 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
-/// 사용자가 적는 글(훈련 내용)은 대상이 아니에요
+const _longName = '김수한무거북이와두루미삼천갑자동방삭제A';
+const _longClass = '25기 양육훈련 토요일 저녁 B,C반';
+
+class _StaffUser extends Fake implements User {
+  @override
+  String? get email => 'hanaleum.yangyuk.staff2026@gmail.com';
+  @override
+  String get uid => 'staff';
+}
+
+/// 사용자가 적는 글(훈련 내용, 긴 이름)은 대상이 아니에요
 final _userTexts = {
+  keepAll(_longName),
+  keepAll(_longClass),
+  // 반 이름도 적는 사람이 정해요 (320폭에서 크게 키우면 글자 단위로 꺾여요)
+  keepAll('제자대학2학기'),
   for (final w in fakeCourse().weeks) ...[
     w.title,
     w.book,
@@ -124,7 +146,7 @@ List<String> _brokenWords(WidgetTester tester) {
     for (var i = 0; i < text.length; i++) {
       final c = text[i];
       if (c == '\u2060') continue;
-      if (c.trim().isEmpty && c != '\u00A0') {
+      if ((c.trim().isEmpty && c != '\u00A0') || c == '\u200B') {
         before = null;
         continue;
       }
@@ -169,6 +191,36 @@ void _everyCase(String name, Future<void> Function(WidgetTester, Size, double, S
 }
 
 void main() {
+  testWidgets('설정: 긴 이름·반 이름·이메일 (320·360·가로·펼친 화면·900, 글자 1.0~2.0배)', (tester) async {
+    final course = fakeCourse().copyWith(name: _longClass);
+    for (final size in [..._sizes.values, const Size(900, 412), const Size(900, 1100)]) {
+      for (final scale in _scales) {
+        for (final long in [false, true]) {
+          final where = '설정 $size x$scale long=$long';
+          await _pump(
+            tester,
+            SettingsScreen(web: true),
+            size,
+            scale,
+            overrides: [
+              if (long) ...[
+                myNameProvider.overrideWith(_LongName.new),
+                currentCourseProvider.overrideWith((ref) => Stream.value(course)),
+                authStateProvider.overrideWith((ref) => Stream.value(_StaffUser())),
+              ] else
+                authStateProvider.overrideWith((ref) => Stream.value(null)),
+              pastBooksProvider.overrideWith((ref) => [(course: course, record: CourseRecord.empty, justEnded: false)]),
+            ],
+          );
+          _expectClean(tester, where);
+          await tester.drag(find.byType(ListView), const Offset(0, -3000));
+          await tester.pumpAndSettle();
+          _expectClean(tester, '$where 아래');
+        }
+      }
+    }
+  });
+
   _everyCase('양육국 탭', (tester, size, scale, where) async {
     await _pump(
       tester,
