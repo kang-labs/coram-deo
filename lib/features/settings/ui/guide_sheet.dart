@@ -52,7 +52,7 @@ class _GuideBody extends ConsumerWidget {
             child: Center(child: CircularProgressIndicator()),
           )
         else ...[
-          for (final (i, card) in guideCards(course?.items ?? defaultItems).indexed) ...[
+          for (final (i, card) in guideCards(course?.items ?? defaultItems, guide: course?.guide ?? '').indexed) ...[
             if (i > 0) const SizedBox(height: 10),
             _GuideCardView(card),
           ],

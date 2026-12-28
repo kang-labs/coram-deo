@@ -40,8 +40,26 @@ GuideLine? _dawnLine(PartDef part) {
   return goal > 0 && each > 0 ? ['새벽기도는 주 $goal회,', '모자라면 1회마다 −$each'] : null;
 }
 
-/// [items]는 반의 항목
-List<GuideCard> guideCards(List<ItemDef> items) {
+/// 카드의 고정 문장이 기대는 기본 글의 줄 (줄 앞머리로 찾아요)
+enum GuideRule {
+  attend('- 출석:'),
+  prep('- 교재예습:'),
+  prayer('- 기도:'),
+  dawn('- 새벽기도:');
+
+  const GuideRule(this.prefix);
+
+  final String prefix;
+
+  /// [defaultGuide]의 그 줄 (없으면 null. 시험이 확인해요)
+  String? get line => _defaultLines.where((l) => l.startsWith(prefix)).firstOrNull;
+}
+
+/// [items]는 반의 항목, [guide]는 반의 기록요령 글.
+/// 글을 적어 둔 반에서 어떤 규칙의 기본 줄을 고쳤거나 지웠으면 그 문장은 빼요('우리 반 안내'와 어긋나지 않게).
+List<GuideCard> guideCards(List<ItemDef> items, {String guide = ''}) {
+  final written = {for (final line in guide.split('\n')) line.trim()}..remove('');
+  bool keeps(GuideRule rule) => written.isEmpty || written.contains(rule.line);
   final parts = [
     for (final item in items)
       for (final part in item.parts) (item: item, part: part),
@@ -60,8 +78,8 @@ List<GuideCard> guideCards(List<ItemDef> items) {
     if (has(PartType.attend))
       (
         kind: GuideKind.attend,
-        lines: const [
-          ['결석 3회면 과락,', '미리 반장에게'],
+        lines: [
+          if (keeps(GuideRule.attend)) const ['결석 3회면 과락,', '미리 반장에게'],
         ],
         sample: PartType.attend,
       ),
@@ -70,7 +88,7 @@ List<GuideCard> guideCards(List<ItemDef> items) {
         kind: GuideKind.check,
         lines: [
           if (parts.any((e) => e.part.type == PartType.mark && e.part.dotReason)) const ['사유가 있으면 사유를 적어요'],
-          if (parts.any((e) => e.item.id == 'prep')) const ['교재예습은 손으로', '(5절 이상은 첫 절·끝 절)'],
+          if (keeps(GuideRule.prep) && parts.any((e) => e.item.id == 'prep')) const ['교재예습은 손으로', '(5절 이상은 첫 절·끝 절)'],
         ],
         sample: has(PartType.mark) ? PartType.mark : PartType.ox,
       ),
@@ -78,8 +96,8 @@ List<GuideCard> guideCards(List<ItemDef> items) {
       (
         kind: GuideKind.days,
         lines: [
-          if (daysOf('prayer').isNotEmpty) const ['기도는 1시간 한 날'],
-          if (dawn != null) ?_dawnLine(dawn),
+          if (keeps(GuideRule.prayer) && daysOf('prayer').isNotEmpty) const ['기도는 1시간 한 날'],
+          if (keeps(GuideRule.dawn) && dawn != null) ?_dawnLine(dawn),
         ],
         sample: null,
       ),

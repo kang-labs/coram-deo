@@ -146,6 +146,44 @@ void main() {
     expect(classNote('가\n\n$line\n\n나'), '가\n\n나');
   });
 
+  testWidgets('기본 글을 고친 규칙의 문장만 카드에서 빠져요', (tester) async {
+    await _open(tester, Stream.value(fakeCourse().copyWith(guide: defaultGuide.replaceFirst('하루 1시간', '하루 30분'))));
+    _shows([_abs, _prep, '새벽기도는 주 3회,', _dawn, '우리 반 안내'], [_pray]);
+  });
+
+  testWidgets('과락 줄을 지운 반은 출석 카드에 과락 문장이 없어요', (tester) async {
+    final guide = defaultGuide.split('\n').where((l) => !l.startsWith(GuideRule.attend.prefix)).join('\r\n');
+    await _open(tester, Stream.value(fakeCourse().copyWith(guide: guide)));
+    _shows(['출석', _pray, _prep, _dawn], [_abs, '우리 반 안내']);
+  });
+
+  testWidgets('글을 비운 반은 모든 문장이 나와요', (tester) async {
+    await _open(tester, Stream.value(fakeCourse().copyWith(guide: ' \n ')));
+    _shows([_abs, _prep, _pray, _dawn], ['우리 반 안내']);
+  });
+
+  test('카드 문장과 기본 글의 줄이 맞아요', () {
+    const facts = {
+      GuideRule.attend: '결석 3회부터는 과락',
+      GuideRule.prep: '5절 이상의 구절은 첫 구절, 마지막 구절',
+      GuideRule.prayer: '하루 1시간',
+      GuideRule.dawn: '주 3회 참석: 0, 2회 참석: −1',
+    };
+    expect(facts.keys, GuideRule.values);
+    for (final rule in GuideRule.values) {
+      final lines = defaultGuide.split('\n').where((l) => l.trim().startsWith(rule.prefix));
+      expect(lines, hasLength(1), reason: rule.name);
+      expect(rule.line, contains(facts[rule]), reason: rule.name);
+    }
+  });
+
+  testWidgets('읽어 주는 글에는 줄바꿈용 글자가 없어요', (tester) async {
+    await tester.pumpWidget(
+      const Directionality(textDirection: TextDirection.ltr, child: KeepAllText('저장·\u200B불러\u00A0오기')),
+    );
+    expect(tester.widget<Text>(find.byType(Text)).semanticsLabel, '저장·불러 오기');
+  });
+
   testWidgets('따로 적은 글은 골라 복사할 수 있는 안내 상자로', (tester) async {
     await _openItems(tester, {'cell'}, guide: '필독서 나눔은 한 사람 3분씩');
     expect(_text('우리 반 안내'), findsOneWidget);

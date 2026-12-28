@@ -54,6 +54,10 @@ class KeepAllText extends StatelessWidget {
   final TextAlign? textAlign;
 
   @override
-  Widget build(BuildContext context) =>
-      Text(keepAll(data), semanticsLabel: data.replaceAll(nbsp, ' '), style: style, textAlign: textAlign);
+  Widget build(BuildContext context) => Text(
+    keepAll(data),
+    semanticsLabel: data.replaceAll(nbsp, ' ').replaceAll('\u200B', ''),
+    style: style,
+    textAlign: textAlign,
+  );
 }
