@@ -39,7 +39,9 @@ void refreshPeople(ProviderContainer container, String cid) => container
   ..invalidate(adminUsersProvider);
 
 /// 창을 닫은 뒤 아래 알림. [undo]가 있으면 '실행 취소'가 보여요.
+/// 앞 알림을 먼저 치워요: 줄을 서면 '실행 취소'가 방금 한 일이 아니라 그 앞의 일을 되돌려요.
 void showDone(BuildContext context, ScaffoldMessengerState messenger, String text, {Future<void> Function()? undo}) {
+  messenger.clearSnackBars();
   if (undo == null) {
     messenger.showSnackBar(SnackBar(content: KeepAllText(text)));
     return;
