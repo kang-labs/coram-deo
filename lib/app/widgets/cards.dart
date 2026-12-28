@@ -85,14 +85,16 @@ class EmptyState extends StatelessWidget {
     super.key,
     required this.icon,
     required this.title,
-    required this.message,
+    this.message,
     this.action,
     this.keepWords = false,
   });
 
   final IconData icon;
   final String title;
-  final String message;
+
+  /// 제목만으로 충분하면 비워요
+  final String? message;
 
   /// 안내 아래 버튼
   final Widget? action;
@@ -116,8 +118,10 @@ class EmptyState extends StatelessWidget {
             IconCircle(icon: icon),
             const SizedBox(height: 24),
             text(title, textTheme.titleLarge),
-            const SizedBox(height: 8),
-            text(message, textTheme.bodyMedium?.copyWith(color: p.inkSoft)),
+            if (message case final m?) ...[
+              const SizedBox(height: 8),
+              text(m, textTheme.bodyMedium?.copyWith(color: p.inkSoft)),
+            ],
             if (action != null) ...[const SizedBox(height: 24), action!],
           ],
         ),

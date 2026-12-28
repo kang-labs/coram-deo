@@ -1,4 +1,5 @@
 import 'package:coram_deo/app/theme.dart';
+import 'package:coram_deo/app/widgets.dart';
 import 'package:coram_deo/core/local_storage.dart';
 import 'package:coram_deo/core/models/course_template.dart';
 import 'package:coram_deo/features/course/logic/course_providers.dart';
@@ -267,6 +268,21 @@ void main() {
     final (id, t) = fake.templates.single;
     expect(id, 'yangyuk');
     expect(t.items.firstWhere((i) => i.id == 'attend').parts.first.minus, {'x': 10, 'late': 2});
+  });
+
+  testWidgets('공지가 없으면 제목 한 줄만', (tester) async {
+    await _pump(
+      tester,
+      const NoticesTab(),
+      width: 320,
+      overrides: [
+        homeTabProvider.overrideWith((ref) => HomeTab.notice),
+        noticesProvider.overrideWithValue(const AsyncData([])),
+      ],
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('공지가 없어요'), findsOneWidget);
+    expect(find.descendant(of: find.byType(EmptyState), matching: find.byType(Text)), findsOneWidget);
   });
 
   testWidgets('공지: 목록에서 누르면 가운데 팝업, 공지 취소는 양육국장과 관리자만', (tester) async {

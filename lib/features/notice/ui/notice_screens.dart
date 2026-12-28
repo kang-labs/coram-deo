@@ -209,7 +209,7 @@ class _NoticesTabState extends ConsumerState<NoticesTab> {
                       )
                     : const Center(child: CircularProgressIndicator())
               : list.isEmpty
-              ? const EmptyState(icon: LucideIcons.megaphone, title: '아직 공지가 없어요', message: '양육국에서 공지를 보내면 여기에 모여요.')
+              ? const EmptyState(icon: LucideIcons.megaphone, title: '공지가 없어요')
               : ListView(
                   padding: AppLayout.listPadding(context),
                   children: [
