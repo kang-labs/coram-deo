@@ -201,9 +201,9 @@
 - 검토: `reviews/{주차}`에 그때의 사람별 점수를 두고, 지금 계산과 다르면 '검토 뒤 바뀜'.
 - 항목 스위치(반 편집 > 체크 항목): 끄면 `items`에서만 빠지고 기록은 남아요. 행복모임은 '행복모임'과 '행복모임 인도' 중 하나(같은 id `happy`).
 - 새 폰 이어 주기: 사용자 관리의 '같은 사람인가요?'와 새로 들어온 사람의 '누군지 보기'. 자동으로 잇지 않아요.
-- 공지: 제목 20자, 내용 100자, 네 줄까지(앱과 규칙이 같음). 폰 알림은 `push/`(준비는 `push/README.md`). `lib/core/push_config.dart`가 비어 있으면 알림 단추가 꺼져 있고 공지는 앱 안에서만 보여요.
+- 공지: 제목 20자, 내용 100자, 네 줄까지(앱과 규칙이 같음). 폰 알림은 `push/`(준비는 `push/README.md`). `lib/core/push_config.dart`가 비어 있으면 알림 단추가 꺼져 있고 공지는 앱 안에서만 보여요. 쓰기는 양육국 모두, 지우기는 양육국장과 관리자만(규칙 `isDirector`).
 - 엑셀: `export/data/roster_excel.dart`. 한 반은 요약 + 주마다 시트, 전체는 반마다 시트.
-- 규칙 시험 444개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
+- 규칙 시험 449개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
 - 실제 서버 없이 보기: 에뮬레이터를 켜고 `python tool/dev/emu_setup.py`, 앱은 `--dart-define=USE_FIREBASE_EMULATOR=true`. 포트가 겹치면 환경 변수·dart-define `FIRESTORE_PORT`, `AUTH_PORT`.
 - 출시 순서: 양육국·관리자 폰부터 새 앱 → 규칙 배포 → 국장 등록. 새 규칙은 숫자 비밀번호 로그인을 거절해요. 그다음 Firebase 콘솔 > Authentication > 로그인 방법에서 이메일/비밀번호를 꺼요(남의 이메일로 계정을 미리 만드는 것 막기).
 

@@ -34,7 +34,7 @@ String noticeTarget(Notice n, List<Course> courses) {
 String noticeDay(Notice n) => n.at == null ? '올리는 중' : monthDay(n.at!);
 
 /// 공지 한 장을 가운데 팝업으로. [preview]면 보내기 전 미리보기로, '보내기'를 눌렀을 때 true.
-/// [onDelete]가 있으면(양육국) 지우기 단추도 보여요.
+/// [onDelete]가 있으면(양육국장·관리자) 지우기 단추도 보여요.
 Future<bool> showNoticeDialog(
   BuildContext context,
   Notice n,
@@ -163,7 +163,7 @@ class _NoticesTabState extends ConsumerState<NoticesTab> {
     }
     final async = ref.watch(noticesProvider);
     final courses = ref.watch(allCoursesProvider).valueOrNull ?? const <Course>[];
-    final manager = ref.watch(isManagerProvider);
+    final canDelete = ref.watch(isDirectorProvider);
     final list = async.valueOrNull;
     // 탭을 보고 있을 때만 본 것으로 (하단 탭은 모두 미리 만들어져요)
     if (ref.watch(homeTabProvider) != HomeTab.notice) {
@@ -217,7 +217,7 @@ class _NoticesTabState extends ConsumerState<NoticesTab> {
                         child: SoftCard(
                           padding: const EdgeInsets.all(16),
                           onTap: () =>
-                              showNoticeDialog(context, n, courses, onDelete: manager ? () => _delete(n) : null),
+                              showNoticeDialog(context, n, courses, onDelete: canDelete ? () => _delete(n) : null),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [

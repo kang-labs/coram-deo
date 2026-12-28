@@ -502,6 +502,11 @@ def main() -> None:
     check("익명: 공지 쓰기", put("notices/n2", nt, u1, "at"), False)
     check("반장: 공지 쓰기", put("notices/n2", nt, u2, "at"), False)
     check("익명: 공지 읽기", get("notices/n1", u1), True)
+    check("익명: 공지 지우기", req("DELETE", f"{BASE}/notices/n1", u1), False)
+    check("반장: 공지 지우기", req("DELETE", f"{BASE}/notices/n1", u2), False)
+    check("국원: 공지 지우기", req("DELETE", f"{BASE}/notices/n1", mb), False)
+    check("국장: 공지 지우기", req("DELETE", f"{BASE}/notices/n1", dr), True)
+    check("관리자: 공지 지우기", req("DELETE", f"{BASE}/notices/n3", admin), True)
 
     # 등록 알림 (알림 서버도 부른 사람의 로그인으로 이 규칙을 거쳐요)
     rm = {"by": "홍길동", "count": 1}

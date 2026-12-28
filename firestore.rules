@@ -136,7 +136,8 @@ service cloud.firestore {
         && request.resource.data.courseIds is list && request.resource.data.courseIds.size() <= 60
         && request.resource.data.by is string && request.resource.data.by.size() <= 40
         && request.resource.data.at == request.time;
-      allow delete: if isManager();
+      // 지우기는 양육국장과 관리자만
+      allow delete: if isDirector();
     }
 
     // 피드백: 앱 사용자가 쓰고 관리자만 읽어요. 쓴 사람은 알림 서버가 확인할 수 있게 자기 것 하나만 읽어요.

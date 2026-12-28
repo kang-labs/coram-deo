@@ -269,7 +269,7 @@ void main() {
     expect(t.items.firstWhere((i) => i.id == 'attend').parts.first.minus, {'x': 10, 'late': 2});
   });
 
-  testWidgets('공지: 목록에서 누르면 가운데 팝업, 지우기는 양육국만', (tester) async {
+  testWidgets('공지: 목록에서 누르면 가운데 팝업, 지우기는 양육국장과 관리자만', (tester) async {
     final notice = Notice(
       id: 'n',
       title: '이번 주 교재',
@@ -278,7 +278,7 @@ void main() {
       by: '박국장',
       at: DateTime(2026, 10, 13),
     );
-    for (final manager in [true, false]) {
+    for (final director in [true, false]) {
       await tester.pumpWidget(const SizedBox());
       await _pump(
         tester,
@@ -286,7 +286,9 @@ void main() {
         width: 320,
         overrides: [
           homeTabProvider.overrideWith((ref) => HomeTab.notice),
-          isManagerProvider.overrideWithValue(manager),
+          // 국원도 양육국이지만 지우기는 안 보여요
+          isManagerProvider.overrideWithValue(true),
+          isDirectorProvider.overrideWithValue(director),
           noticesProvider.overrideWithValue(AsyncData([notice])),
         ],
       );
@@ -295,7 +297,7 @@ void main() {
       await tester.tap(find.text('이번 주 교재'));
       await tester.pumpAndSettle();
       expect(find.text('양육국 공지'), findsOneWidget);
-      expect(find.text('지우기'), manager ? findsOneWidget : findsNothing);
+      expect(find.text('지우기'), director ? findsOneWidget : findsNothing);
       await tester.tap(find.text('확인'));
       await tester.pumpAndSettle();
       expect(find.text('양육국 공지'), findsNothing);
