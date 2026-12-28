@@ -10,7 +10,6 @@ import '../../../app/sheets.dart';
 import '../../../app/text/keep_all.dart';
 import '../../../app/theme.dart';
 import '../../../app/widgets.dart';
-import '../../../core/models/course.dart';
 import '../../admin/logic/admin_providers.dart';
 import '../../archive/ui/past_books_screen.dart';
 import '../../backup/ui/backup_sheet.dart';
@@ -22,6 +21,7 @@ import '../../install/ui/install_guide.dart';
 import '../../record/logic/record_providers.dart';
 import '../../staff/ui/staff_login_screen.dart';
 import '../../theme/logic/theme_providers.dart';
+import 'guide_sheet.dart';
 
 /// 설정 한 줄
 class _SettingRow {
@@ -114,7 +114,7 @@ class SettingsScreen extends ConsumerWidget {
           icon: LucideIcons.fileText,
           tone: Tone.success,
           title: '기록요령',
-          onTap: () => showGuideSheet(context, course),
+          onTap: () => showGuideSheet(context),
         ),
         _SettingRow(
           icon: LucideIcons.history,
@@ -376,30 +376,4 @@ class _Swatch extends StatelessWidget {
       ),
     );
   }
-}
-
-/// 기록요령 글 보기
-void showGuideSheet(BuildContext context, Course? course) {
-  final text = course?.guide.trim() ?? '';
-  showAppSheet<void>(
-    context,
-    scrollable: true,
-    builder: (_) => DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.7,
-      maxChildSize: 0.95,
-      builder: (_, controller) => ListView(
-        controller: controller,
-        padding: const EdgeInsets.fromLTRB(AppLayout.sidePadding, 0, AppLayout.sidePadding, 24),
-        children: [
-          const CardHeader(icon: LucideIcons.fileText, title: '기록요령', tone: Tone.success),
-          const SizedBox(height: 16),
-          if (text.isEmpty)
-            const MutedText('아직 기록요령이 없어요.')
-          else
-            SelectableText(text, style: const TextStyle(fontSize: 15, height: 1.6)),
-        ],
-      ),
-    ),
-  );
 }

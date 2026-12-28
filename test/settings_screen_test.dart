@@ -148,7 +148,7 @@ void main() {
 
   for (final (icon, found) in [
     (LucideIcons.arrowLeftRight, () => find.textContaining('출석부에서 이름이 빠져요')),
-    (LucideIcons.fileText, () => find.byType(SelectableText)),
+    (LucideIcons.fileText, () => findKr('체크')),
     (LucideIcons.history, () => find.byType(PastBooksScreen)),
     (LucideIcons.save, () => find.byType(BottomSheet)),
     (LucideIcons.palette, () => find.text('블러썸')),

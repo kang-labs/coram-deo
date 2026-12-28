@@ -17,6 +17,7 @@ import 'package:coram_deo/features/roster/logic/roster_providers.dart';
 import 'package:coram_deo/features/roster/ui/roster_tab.dart';
 import 'package:coram_deo/features/roster/ui/users_screen.dart';
 import 'package:coram_deo/features/schedule/ui/schedule_tab.dart';
+import 'package:coram_deo/features/settings/ui/guide_sheet.dart';
 import 'package:coram_deo/features/settings/ui/settings_screen.dart';
 import 'package:coram_deo/features/score/ui/template_screens.dart';
 import 'package:coram_deo/features/staff/logic/class_book.dart';
@@ -217,6 +218,30 @@ void main() {
           await tester.pumpAndSettle();
           _expectClean(tester, '$where 아래');
         }
+      }
+    }
+  });
+
+  testWidgets('기록요령 시트 (320·360·가로·펼친 화면·900, 글자 1.0~2.0배)', (tester) async {
+    final course = fakeCourse().copyWith(guide: '필독서 나눔은 한 사람 3분씩');
+    for (final size in [..._sizes.values, const Size(900, 412), const Size(900, 1100)]) {
+      for (final scale in _scales) {
+        final where = '기록요령 $size x$scale';
+        await _pump(
+          tester,
+          Builder(
+            builder: (context) => TextButton(onPressed: () => showGuideSheet(context), child: const Text('열기')),
+          ),
+          size,
+          scale,
+          overrides: [currentCourseProvider.overrideWith((ref) => Stream.value(course))],
+        );
+        await tester.tap(find.text('열기'));
+        await tester.pumpAndSettle();
+        _expectClean(tester, where);
+        await tester.drag(find.byType(ListView), const Offset(0, -3000));
+        await tester.pumpAndSettle();
+        _expectClean(tester, '$where 아래');
       }
     }
   });

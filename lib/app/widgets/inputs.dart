@@ -32,6 +32,7 @@ class SelectPills<T> extends StatelessWidget {
     required this.onSelected,
     this.clearable = false,
     this.glyph,
+    this.dense = false,
   });
 
   /// 순서대로의 선택지
@@ -45,6 +46,9 @@ class SelectPills<T> extends StatelessWidget {
   /// 글자 왼쪽에 그릴 표시 (값, 색)
   final Widget Function(T value, Color color)? glyph;
 
+  /// 조금 작게 (기록요령 견본처럼 좁은 카드 안)
+  final bool dense;
+
   /// 글자 하나짜리 선택지를 만드는 도우미 (색은 기본 주 색)
   static List<PillOption<T>> simple<T>(Map<T, String> map) => [
     for (final e in map.entries) (value: e.key, label: e.value, tone: Tone.primary),
@@ -54,7 +58,8 @@ class SelectPills<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final enabled = onSelected != null;
-    return Wrap(spacing: 8, runSpacing: 8, children: [for (final o in options) _pill(p, o, enabled)]);
+    final gap = dense ? 6.0 : 8.0;
+    return Wrap(spacing: gap, runSpacing: gap, children: [for (final o in options) _pill(p, o, enabled)]);
   }
 
   Widget _pill(AppPalette p, PillOption<T> o, bool enabled) {
@@ -71,7 +76,7 @@ class SelectPills<T> extends StatelessWidget {
         onTap: !enabled ? null : () => onSelected!(clearable && on ? null : o.value),
         child: Container(
           constraints: BoxConstraints(minHeight: 40),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          padding: EdgeInsets.symmetric(horizontal: dense ? 10 : 14, vertical: dense ? 5 : 8),
           decoration: BoxDecoration(
             color: on ? p.primary : (enabled ? p.surface : p.surfaceMuted),
             borderRadius: BorderRadius.circular(100),
@@ -86,12 +91,12 @@ class SelectPills<T> extends StatelessWidget {
               children: [
                 if (glyph != null) ...[
                   ExcludeSemantics(child: glyph!(o.value, on || !enabled ? color : o.tone.colors(p).$1)),
-                  const SizedBox(width: 6),
+                  SizedBox(width: dense ? 5 : 6),
                 ],
                 Flexible(
                   child: Text(
                     o.label,
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: color),
+                    style: TextStyle(fontSize: dense ? 14 : 15, fontWeight: FontWeight.w800, color: color),
                   ),
                 ),
               ],

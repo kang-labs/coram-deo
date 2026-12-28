@@ -283,7 +283,7 @@ class _DailyInput extends ConsumerWidget {
             for (var i = 0; i < daysPerWeek; i++) ...[
               if (i > 0) const SizedBox(width: 5),
               Expanded(
-                child: _DayChip(
+                child: DayChip(
                   day: dayOfWeek(classDate, i),
                   on: isDayOn(mask, i),
                   isToday: dayOfWeek(classDate, i) == today,
@@ -301,20 +301,24 @@ class _DailyInput extends ConsumerWidget {
   }
 }
 
-class _DayChip extends StatelessWidget {
-  const _DayChip({
+/// 요일 한 칸. 기록요령의 견본도 같은 모양을 써요([showDate] 없이, 누르지 않게).
+class DayChip extends StatelessWidget {
+  const DayChip({
+    super.key,
     required this.day,
     required this.on,
-    required this.isToday,
-    required this.future,
-    required this.onTap,
+    this.isToday = false,
+    this.future = false,
+    this.showDate = true,
+    this.onTap,
   });
 
   final DateTime day;
   final bool on;
   final bool isToday;
   final bool future;
-  final VoidCallback onTap;
+  final bool showDate;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -329,7 +333,7 @@ class _DayChip extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: future ? null : onTap,
         child: Container(
-          height: 58,
+          height: showDate ? 58 : 48,
           decoration: BoxDecoration(
             color: on ? p.primary : (future ? p.surfaceMuted : p.surface),
             borderRadius: BorderRadius.circular(14),
@@ -348,10 +352,11 @@ class _DayChip extends StatelessWidget {
                   weekdayLabel(day.weekday),
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: fg),
                 ),
-                Text(
-                  md(day),
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
-                ),
+                if (showDate)
+                  Text(
+                    md(day),
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
+                  ),
               ],
             ),
           ),
