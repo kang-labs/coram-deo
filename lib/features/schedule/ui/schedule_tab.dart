@@ -40,7 +40,12 @@ class ScheduleTab extends ConsumerWidget {
     final p = context.palette;
     final entries = scheduleEntries(course);
     if (entries.isEmpty) {
-      return const EmptyState(icon: LucideIcons.calendarDays, title: '아직 일정표가 없어요', message: '관리자가 일정을 넣으면 여기에 보여요.');
+      return const EmptyState(
+        icon: LucideIcons.calendarDays,
+        title: '아직 일정표가 없어요',
+        message: '관리자가 일정을 넣으면 여기에 보여요.',
+        keepWords: true,
+      );
     }
     final current = ref.watch(todayWeekIndexProvider);
     return ListView.separated(
@@ -67,14 +72,27 @@ class ScheduleTab extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
+                // 글자를 크게 키우면 배지가 아랫줄로
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(e.label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                    const SizedBox(width: 8),
-                    if (e.date != null) MutedText(mdw(e.date!), style: const TextStyle(fontSize: 14)),
-                    const Spacer(),
-                    if (isCurrent) const TinyBadge('이번 주'),
-                    if (off) const TinyBadge('휴강', tone: Tone.neutral),
+                    Wrap(
+                      spacing: 8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(e.label, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                        if (e.date != null) MutedText(mdw(e.date!), style: const TextStyle(fontSize: 14)),
+                      ],
+                    ),
+                    if (isCurrent || off)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (isCurrent) const TinyBadge('이번 주'),
+                          if (off) const TinyBadge('휴강', tone: Tone.neutral),
+                        ],
+                      ),
                   ],
                 ),
                 if (e.week != null && WeekDetails.hasAny(e.week!)) ...[

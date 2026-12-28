@@ -45,8 +45,10 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
         if (c.semester == widget.course.semester) c,
     ];
     final course = classes.firstWhere((c) => c.id == _id, orElse: () => widget.course);
+    final subtitle = Theme.of(context).textTheme.bodyMedium!.merge(const TextStyle(fontSize: 13));
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: toolbarHeightFor(context, subtitle: course.groupTitle.isEmpty ? null : subtitle),
         title: PopupMenuButton<String>(
           tooltip: '다른 반 보기',
           enabled: classes.length > 1,
@@ -66,7 +68,7 @@ class _AdminRosterScreenState extends ConsumerState<AdminRosterScreen> {
                   if (classes.length > 1) ...[const SizedBox(width: 4), const Icon(LucideIcons.chevronDown, size: 20)],
                 ],
               ),
-              if (course.groupTitle.isNotEmpty) MutedText(course.groupTitle, style: const TextStyle(fontSize: 13)),
+              if (course.groupTitle.isNotEmpty) MutedText(course.groupTitle, style: subtitle),
             ],
           ),
         ),

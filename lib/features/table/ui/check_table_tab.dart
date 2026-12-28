@@ -62,15 +62,18 @@ class CheckTableTab extends ConsumerWidget {
 
 /// 표 보기: 종이와 같은 표(주차 × 항목). 주차 줄을 누르면 그 주 '이번 주' 화면으로 갑니다.
 /// 세로 화면은 첫 열(주차)을 고정하고 가로로 밀어 보고, 가로로 넓은 화면은 한눈에 보이게 줄여요.
-class _GridView extends StatelessWidget {
+class _GridView extends ConsumerWidget {
   const _GridView({required this.course});
 
   final Course course;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // 지난 출석부처럼 보기만 할 때는 주차 줄이 안 눌려요
+    final readOnly = ref.watch(recordReadOnlyProvider);
     final size = MediaQuery.sizeOf(context);
     final wide = size.width > size.height || size.width >= _wideWidth;
+    final hint = [if (!wide) '표를 옆으로 밀어 모든 항목을 볼 수 있어요.', if (!readOnly) '주차 줄을 누르면 그 주 체크 화면으로 가요.'].join(' ');
     return ListView(
       padding: EdgeInsets.fromLTRB(wide ? 8 : AppLayout.sidePadding, 8, wide ? 8 : AppLayout.sidePadding, 24),
       children: [
@@ -79,11 +82,10 @@ class _GridView extends StatelessWidget {
           mode: wide ? GridLayoutMode.fit : GridLayoutMode.scroll,
           density: wide ? GridDensity.compact : GridDensity.regular,
         ),
-        const SizedBox(height: 12),
-        MutedText(
-          wide ? '주차 줄을 누르면 그 주 체크 화면으로 가요.' : '표를 옆으로 밀어 모든 항목을 볼 수 있어요. 주차 줄을 누르면 그 주 체크 화면으로 가요.',
-          style: const TextStyle(fontSize: 13),
-        ),
+        if (hint.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          MutedText(hint, keepWords: true, style: const TextStyle(fontSize: 13)),
+        ],
       ],
     );
   }

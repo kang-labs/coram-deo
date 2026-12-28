@@ -81,7 +81,14 @@ class CardHeader extends StatelessWidget {
 
 /// 아직 내용이 없을 때 보여주는 안내
 class EmptyState extends StatelessWidget {
-  const EmptyState({super.key, required this.icon, required this.title, required this.message, this.action});
+  const EmptyState({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+    this.action,
+    this.keepWords = false,
+  });
 
   final IconData icon;
   final String title;
@@ -90,10 +97,16 @@ class EmptyState extends StatelessWidget {
   /// 안내 아래 버튼
   final Widget? action;
 
+  /// 낱말 가운데에서 줄이 바뀌지 않게
+  final bool keepWords;
+
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
     final textTheme = Theme.of(context).textTheme;
+    Widget text(String s, TextStyle? style) => keepWords
+        ? KeepAllText(s, style: style, textAlign: TextAlign.center)
+        : Text(s, style: style, textAlign: TextAlign.center);
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
@@ -102,13 +115,9 @@ class EmptyState extends StatelessWidget {
           children: [
             IconCircle(icon: icon),
             const SizedBox(height: 24),
-            Text(title, style: textTheme.titleLarge, textAlign: TextAlign.center),
+            text(title, textTheme.titleLarge),
             const SizedBox(height: 8),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(color: p.inkSoft),
-            ),
+            text(message, textTheme.bodyMedium?.copyWith(color: p.inkSoft)),
             if (action != null) ...[const SizedBox(height: 24), action!],
           ],
         ),

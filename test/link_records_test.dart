@@ -127,7 +127,7 @@ void main() {
 
   testWidgets('같은 사람: 확인 창, 알림, 정하기로 반장·총무 창', (tester) async {
     final db = await pump(tester, _course(chief: 'old'), const UsersScreen());
-    await tester.tap(find.text('같은 사람'));
+    await tester.tap(findKr('같은 사람'));
     await tester.pumpAndSettle();
     expect(findKr('이순신 님 기록을 이을까요?'), findsOneWidget);
     expect(findKr('본인인지 먼저 확인해 주세요.\n반장은 다시 정해야 해요.\n되돌릴 수 없어요.'), findsOneWidget);
@@ -135,7 +135,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(db.docs['courses/jedae2/leaders/old'], isNotNull);
 
-    await tester.tap(find.text('같은 사람'));
+    await tester.tap(findKr('같은 사람'));
     await tester.pumpAndSettle();
     await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: findKr('같은 사람')));
     await tester.pumpAndSettle();
@@ -152,7 +152,7 @@ void main() {
 
   testWidgets('같은 사람: 역할이 없었으면 역할 이야기와 단추가 없어요', (tester) async {
     await pump(tester, _course(), const UsersScreen());
-    await tester.tap(find.text('같은 사람'));
+    await tester.tap(findKr('같은 사람'));
     await tester.pumpAndSettle();
     expect(findKr('본인인지 먼저 확인해 주세요.\n되돌릴 수 없어요.'), findsOneWidget);
     await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: findKr('같은 사람')));
@@ -214,9 +214,9 @@ void main() {
           scale: scale,
           name: '남궁가나다라',
         );
-        await tester.ensureVisible(find.text('같은 사람'));
+        await tester.ensureVisible(findKr('같은 사람'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('같은 사람'));
+        await tester.tap(findKr('같은 사람'));
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: findKr('같은 사람')));

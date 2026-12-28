@@ -64,7 +64,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
         for (final c in group) ...[
           Padding(
             padding: const EdgeInsets.only(top: 10, bottom: 2),
-            child: Text(
+            child: KeepAllText(
               '${c.name.isEmpty ? '(이름 없는 반)' : c.name} ${byCourse[c.id]!.length}명',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
@@ -89,6 +89,7 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
           icon: LucideIcons.cloudOff,
           title: '사용자 목록을 못 불러왔어요',
           message: '인터넷 연결을 확인해 주세요.\n($e)',
+          keepWords: true,
           action: OutlinedButton(onPressed: _refresh, child: const Text('다시 불러오기')),
         ),
         data: (all) {
@@ -123,11 +124,19 @@ class _UsersScreenState extends ConsumerState<UsersScreen> {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: _SamePersonCard(entry: u),
                       ),
-                MutedText('${all.length}명, 앱에서 반을 고른 사람이 보여요. 아래로 당기면 새로 불러와요.', style: const TextStyle(fontSize: 13)),
+                MutedText(
+                  '${all.length}명, 앱에서 반을 고른 사람이 보여요. 아래로 당기면 새로 불러와요.',
+                  keepWords: true,
+                  style: const TextStyle(fontSize: 13),
+                ),
                 if (shown.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 32),
-                    child: MutedText(all.isEmpty ? '아직 사용자가 없어요.' : '찾는 이름이 없어요.', textAlign: TextAlign.center),
+                    child: MutedText(
+                      all.isEmpty ? '아직 사용자가 없어요.' : '찾는 이름이 없어요.',
+                      keepWords: true,
+                      textAlign: TextAlign.center,
+                    ),
                   ),
                 if (_view == UsersView.byName)
                   for (final u in shown) _UserTile(entry: u, all: all)
@@ -201,32 +210,27 @@ class _SamePersonCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('같은 사람인가요?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+          const KeepAllText('같은 사람인가요?', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
           MutedText(
             '${course.name}에 "${member.name}" 이름이 ${member.older.length + 1}개예요',
+            keepWords: true,
             style: const TextStyle(fontSize: 13),
           ),
           const SizedBox(height: 4),
           line('예전 폰', '${_day(member.older.first.updatedAt)}까지 기록'),
           line('새 폰', '${_day(member.updatedAt)}에 올림'),
           const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton(onPressed: () => _same(context, ref), child: const Text('같은 사람')),
+          FitPair.equal(
+            gap: 8,
+            first: FilledButton(onPressed: () => _same(context, ref), child: const KeepAllText('같은 사람')),
+            second: OutlinedButton(
+              onPressed: () => showInfoDialog(
+                context,
+                title: '이름으로 나눠 주세요',
+                body: '두 사람에게 설정 > 내 이름에서 이름 뒤에 A, B를 붙여 달라고 해 주세요. (예: ${member.name}A)\n그러면 출석부에 따로 나와요.',
               ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: OutlinedButton(
-                  onPressed: () => showInfoDialog(
-                    context,
-                    title: '이름으로 나눠 주세요',
-                    body: '두 사람에게 설정 > 내 이름에서 이름 뒤에 A, B를 붙여 달라고 해 주세요. (예: ${member.name}A)\n그러면 출석부에 따로 나와요.',
-                  ),
-                  child: const Text('다른 사람'),
-                ),
-              ),
-            ],
+              child: const KeepAllText('다른 사람'),
+            ),
           ),
         ],
       ),
@@ -249,17 +253,16 @@ class _UserTile extends StatelessWidget {
     final older = member.older.length;
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      title: Row(
+      // 이름 옆에 반 이름 배지, 안 들어가면 아랫줄에
+      title: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Flexible(child: Text(member.name, overflow: TextOverflow.ellipsis)),
-          if (showCourse) ...[
-            const SizedBox(width: 8),
-            // 반 이름이 길어도 좁은 폰에서 넘치지 않게
-            Flexible(child: TinyBadge(course.name.isEmpty ? '(이름 없는 반)' : course.name, tone: Tone.neutral)),
-          ],
+          Text(member.name, overflow: TextOverflow.ellipsis),
+          if (showCourse) TinyBadge(course.name.isEmpty ? '(이름 없는 반)' : course.name, tone: Tone.neutral),
         ],
       ),
-      subtitle: Text(
+      subtitle: KeepAllText(
         '${member.device == null ? '' : '${member.device!.label}, '}'
         '${memberDocLine(member)}${older == 0 ? '' : ', 같은 이름 예전 $older'}',
       ),

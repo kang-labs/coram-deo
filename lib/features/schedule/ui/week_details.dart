@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
+import '../../../app/text/keep_all.dart';
+import '../../../app/text/measure.dart';
 import '../../../app/widgets.dart';
 import '../../../core/models/course.dart';
 
@@ -39,12 +41,19 @@ class WeekDetails extends StatelessWidget {
     // 훈련 내용 다음에 암송구절, 그 다음 나눔 (교재·훈련 내용 / 구절 / 나눔 순서)
     final before = rows.where((r) => r.$2 != '나눔').toList();
     final after = rows.where((r) => r.$2 == '나눔').toList();
+    // 글자를 크게 키워 이름이 이름 칸에 안 들어가면, 모든 칸의 이름을 내용 윗줄로 올려요
+    final labelStyle = DefaultTextStyle.of(context).style.merge(_LabeledRow.labelStyle(context));
+    final stacked = [
+      for (final r in rows) r.$2,
+      if (verses.isNotEmpty) '암송구절',
+    ].any((l) => textSize(context, l, labelStyle).width > _LabeledRow.labelWidth);
     final children = <Widget>[
-      for (final r in before) _LabeledRow(icon: r.$1, label: r.$2, child: _plain(r.$3)),
+      for (final r in before) _LabeledRow(icon: r.$1, label: r.$2, stacked: stacked, child: _plain(r.$3)),
       if (verses.isNotEmpty)
         _LabeledRow(
           icon: LucideIcons.quote,
           label: '암송구절',
+          stacked: stacked,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -57,7 +66,7 @@ class WeekDetails extends StatelessWidget {
             ],
           ),
         ),
-      for (final r in after) _LabeledRow(icon: r.$1, label: r.$2, child: _plain(r.$3)),
+      for (final r in after) _LabeledRow(icon: r.$1, label: r.$2, stacked: stacked, child: _plain(r.$3)),
     ];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -72,31 +81,46 @@ class WeekDetails extends StatelessWidget {
 
 /// 아이콘 + 작은 이름 + 내용 한 묶음
 class _LabeledRow extends StatelessWidget {
-  const _LabeledRow({required this.icon, required this.label, required this.child});
+  const _LabeledRow({required this.icon, required this.label, required this.stacked, required this.child});
 
   final IconData icon;
   final String label;
+
+  /// 이름을 내용 윗줄에
+  final bool stacked;
   final Widget child;
+
+  static const labelWidth = 64.0;
+  static const _iconSize = 18.0;
+  static const _iconGap = 8.0;
+
+  static TextStyle labelStyle(BuildContext context) =>
+      TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: context.palette.inkSoft, height: 1.5);
 
   @override
   Widget build(BuildContext context) {
-    final p = context.palette;
-    return Row(
+    final iconBox = Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Icon(icon, size: _iconSize, color: context.palette.primary),
+    );
+    final name = KeepAllText(label, style: labelStyle(context));
+    final head = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        iconBox,
+        const SizedBox(width: _iconGap),
+        if (stacked) Expanded(child: name) else ...[SizedBox(width: labelWidth, child: name), Expanded(child: child)],
+      ],
+    );
+    if (!stacked) return head;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        head,
         Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Icon(icon, size: 18, color: p.primary),
+          padding: const EdgeInsets.only(left: _iconSize + _iconGap),
+          child: child,
         ),
-        const SizedBox(width: 8),
-        SizedBox(
-          width: 64,
-          child: Text(
-            label,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: p.inkSoft, height: 1.5),
-          ),
-        ),
-        Expanded(child: child),
       ],
     );
   }

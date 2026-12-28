@@ -5,4 +5,6 @@ export 'theme.dart' show AppPaletteContext;
 export 'widgets/badges.dart';
 export 'widgets/cards.dart';
 export 'widgets/count_row.dart';
+export 'widgets/fit_pair.dart';
 export 'widgets/inputs.dart';
+export 'widgets/toolbar.dart';

@@ -251,11 +251,22 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     final course = courseAsync.valueOrNull;
     final size = MediaQuery.sizeOf(context);
     final wide = size.width > size.height;
+    final name = ref.watch(myNameProvider);
+    final group = course?.groupTitle ?? '';
+    final (title, sub) = switch (tab) {
+      HomeTab.staff => ('양육국', ref.watch(managerNameProvider)),
+      HomeTab.notice => ('공지', ''),
+      _ => (course?.name ?? '하나님앞에서', [if (group.isNotEmpty) group, if (name.isNotEmpty) name].join(', ')),
+    };
+    // 가로 화면은 한 줄만
+    final subtitle = sub.isEmpty || wide
+        ? null
+        : TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.palette.inkSoft);
     return Scaffold(
       // 가로 화면은 제목줄을 낮춰 표가 더 많이 보이게 (이름 줄은 빼요)
       appBar: AppBar(
-        toolbarHeight: wide ? 44 : 64,
-        title: _HomeTitle(tab: tab, course: course, compact: wide),
+        toolbarHeight: toolbarHeightFor(context, subtitle: subtitle, base: wide ? 44 : 64),
+        title: _HomeTitle(title: title, sub: sub, subStyle: subtitle),
         actions: [
           IconButton(
             tooltip: '설정',
@@ -296,36 +307,23 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 }
 
 /// 앱바 제목: 반 이름 + 기수와 과정, 내 이름. 공지·양육국 탭은 탭 이름.
-class _HomeTitle extends ConsumerWidget {
-  const _HomeTitle({required this.tab, required this.course, this.compact = false});
+class _HomeTitle extends StatelessWidget {
+  const _HomeTitle({required this.title, required this.sub, required this.subStyle});
 
-  final HomeTab tab;
-  final Course? course;
+  final String title;
+  final String sub;
 
-  /// 가로 화면: 한 줄만
-  final bool compact;
+  /// null이면 아랫줄을 빼요
+  final TextStyle? subStyle;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final name = ref.watch(myNameProvider);
-    final group = course?.groupTitle ?? '';
-    final (title, sub) = switch (tab) {
-      HomeTab.staff => ('양육국', ref.watch(managerNameProvider)),
-      HomeTab.notice => ('공지', ''),
-      _ => (course?.name ?? '하나님앞에서', [if (group.isNotEmpty) group, if (name.isNotEmpty) name].join(', ')),
-    };
+  Widget build(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        if (sub.isNotEmpty && !compact)
-          Text(
-            sub,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.palette.inkSoft),
-          ),
+        if (subStyle != null) Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: subStyle),
       ],
     );
   }

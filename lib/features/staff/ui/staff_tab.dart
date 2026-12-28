@@ -179,34 +179,33 @@ class _StaffTabState extends ConsumerState<StaffTab> {
               icon: LucideIcons.cloudOff,
               title: '반 현황을 못 불러왔어요',
               message: '인터넷 연결을 확인하고 다시 불러와 주세요.',
+              keepWords: true,
               action: OutlinedButton(onPressed: _refresh, child: const Text('다시 불러오기')),
             )
           else
-            const EmptyState(icon: LucideIcons.users, title: '지금 학기 반이 없어요', message: '관리 > 반과 학기에서 반을 추가해 주세요.'),
+            const EmptyState(
+              icon: LucideIcons.users,
+              title: '지금 학기 반이 없어요',
+              message: '관리 > 반과 학기에서 반을 추가해 주세요.',
+              keepWords: true,
+            ),
           if (async.hasError && books != null)
             const Padding(
               padding: EdgeInsets.only(bottom: 10),
-              child: MutedText('새로 불러오지 못해서 전에 받은 현황을 보여 주고 있어요.', style: TextStyle(fontSize: 13)),
+              child: MutedText('새로 불러오지 못해서 전에 받은 현황을 보여 주고 있어요.', keepWords: true, style: TextStyle(fontSize: 13)),
             ),
           const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () => _open(const NoticeWriteScreen()),
-                  icon: const Icon(LucideIcons.megaphone),
-                  label: const Text('공지 보내기'),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: books == null || books.isEmpty ? null : () => shareAllExcel(context, books, today),
-                  icon: const Icon(LucideIcons.share2),
-                  label: const Text('전체 엑셀'),
-                ),
-              ),
-            ],
+          FitPair.equal(
+            first: FilledButton.icon(
+              onPressed: () => _open(const NoticeWriteScreen()),
+              icon: const Icon(LucideIcons.megaphone),
+              label: const KeepAllText('공지 보내기'),
+            ),
+            second: OutlinedButton.icon(
+              onPressed: books == null || books.isEmpty ? null : () => shareAllExcel(context, books, today),
+              icon: const Icon(LucideIcons.share2),
+              label: const KeepAllText('전체 엑셀'),
+            ),
           ),
         ],
       ),
@@ -236,6 +235,11 @@ class _StaffTabState extends ConsumerState<StaffTab> {
     final last = books.map((b) => _lastWeek(b.course, end)).reduce((a, b) => a > b ? a : b);
     // 지금 보고 있는 가장 늦은 주에서 앞뒤로 움직여요
     final now = books.map((b) => _weekOf(b.course, today, end)).reduce((a, b) => a > b ? a : b);
+    final title = KeepAllText(
+      _week == null && end == null ? '이번 주 훈련 현황' : '$now주차 훈련 현황',
+      textAlign: TextAlign.center,
+      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+    );
     return Row(
       children: [
         IconButton(
@@ -244,15 +248,19 @@ class _StaffTabState extends ConsumerState<StaffTab> {
           icon: const Icon(LucideIcons.chevronLeft, size: 32),
         ),
         Expanded(
-          child: KeepAllText(
-            _week == null && end == null ? '이번 주 훈련 현황' : '$now주차 훈련 현황',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-          ),
+          // 방학에는 돌아갈 '이번 주'가 없어요
+          child: _week != null && end == null
+              // 좁으면 '이번 주로'를 제목 아래에
+              ? FitPair.trailing(
+                  stackedAlignment: Alignment.center,
+                  trailing: TextButton(
+                    onPressed: () => setState(() => _week = null),
+                    child: const KeepAllText('이번 주로'),
+                  ),
+                  child: title,
+                )
+              : title,
         ),
-        // 방학에는 돌아갈 '이번 주'가 없어요
-        if (_week != null && end == null)
-          TextButton(onPressed: () => setState(() => _week = null), child: const Text('이번 주로')),
         IconButton(
           tooltip: '다음 주',
           onPressed: now < last ? () => setState(() => _week = now + 1) : null,
@@ -275,8 +283,8 @@ class _StaffTabState extends ConsumerState<StaffTab> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                MutedText(subtitle, style: const TextStyle(fontSize: 13)),
+                KeepAllText(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                MutedText(subtitle, keepWords: true, style: const TextStyle(fontSize: 13)),
               ],
             ),
           ),
@@ -314,43 +322,46 @@ class ClassCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(course.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                    if (course.groupTitle.isNotEmpty)
-                      MutedText(course.groupTitle, style: const TextStyle(fontSize: 13)),
-                  ],
-                ),
-              ),
-              if (review != null)
-                TinyBadge(
-                  review.label,
-                  tone: switch (review) {
-                    ReviewState.none => Tone.neutral,
-                    ReviewState.done => Tone.success,
-                    ReviewState.changed => Tone.warm,
-                  },
-                ),
-              const SizedBox(width: 6),
-              MutedText('${members.length}명'),
-              Icon(LucideIcons.chevronRight, color: context.palette.hint),
-            ],
+          // 글자를 크게 키워 반 이름이 안 들어가면 배지·인원이 아랫줄로
+          FitPair.trailing(
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (review != null)
+                  TinyBadge(
+                    review.label,
+                    tone: switch (review) {
+                      ReviewState.none => Tone.neutral,
+                      ReviewState.done => Tone.success,
+                      ReviewState.changed => Tone.warm,
+                    },
+                  ),
+                const SizedBox(width: 6),
+                MutedText('${members.length}명'),
+                Icon(LucideIcons.chevronRight, color: context.palette.hint),
+              ],
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                KeepAllText(course.name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+                if (course.groupTitle.isNotEmpty)
+                  MutedText(course.groupTitle, keepWords: true, style: const TextStyle(fontSize: 13)),
+              ],
+            ),
           ),
           const SizedBox(height: 10),
           if (members.isEmpty)
-            const MutedText('아직 이 반을 고른 사람이 없어요', style: TextStyle(fontSize: 13))
+            const MutedText('아직 이 반을 고른 사람이 없어요', keepWords: true, style: TextStyle(fontSize: 13))
           else if (a == null)
-            const MutedText('출석 칸이 없는 반이에요', style: TextStyle(fontSize: 13))
+            const MutedText('출석 칸이 없는 반이에요', keepWords: true, style: TextStyle(fontSize: 13))
           else
             CountRow([('출석', a.o), ('지각', a.late), ('결석', a.x), ('미입력', a.blank)]),
           if (book.sameNames > 0) ...[
             const SizedBox(height: 8),
             MutedText(
               '같은 이름이 둘 이상이에요 (${book.sameNames}명). 관리 > 사용자 관리에서 확인해 주세요.',
+              keepWords: true,
               style: const TextStyle(fontSize: 13),
             ),
           ],

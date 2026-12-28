@@ -270,8 +270,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('제자대학2학기'), findsOneWidget);
-    expect(find.textContaining('2명'), findsOneWidget);
-    expect(find.textContaining('아이폰, '), findsOneWidget);
+    expect(findKrContaining('2명'), findsOneWidget);
+    expect(findKrContaining('아이폰, '), findsOneWidget);
     expect(DeviceKind.fromCode('android'), DeviceKind.android);
     expect(DeviceKind.fromCode('x'), isNull);
     await tester.enterText(find.byType(TextField), '철수');
@@ -284,8 +284,8 @@ void main() {
     await tester.tap(find.text('반별'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(find.text('제자대학2학기 1명'), findsOneWidget);
-    expect(find.text('아주아주긴이름의제자대학훈련과정2학기반 1명'), findsOneWidget);
+    expect(findKr('제자대학2학기 1명'), findsOneWidget);
+    expect(findKr('아주아주긴이름의제자대학훈련과정2학기반 1명'), findsOneWidget);
     expect(find.text('제자대학2학기'), findsNothing);
     expect(prefs.getString('usersView'), 'byCourse');
   });

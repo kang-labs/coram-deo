@@ -434,7 +434,7 @@ void main() {
       await tester.tap(find.byTooltip('지난 주'));
       await tester.pumpAndSettle();
       expect(findKr('5주차 훈련 현황'), findsOneWidget);
-      await tester.tap(find.text('이번 주로'));
+      await tester.tap(findKr('이번 주로'));
       await tester.pumpAndSettle();
       expect(findKr('이번 주 훈련 현황'), findsOneWidget);
     });
@@ -456,7 +456,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(findKr('11주차 훈련 현황'), findsOneWidget);
       expect(weeks(), [11, 8]);
-      expect(find.text('이번 주로'), findsNothing);
+      expect(findKr('이번 주로'), findsNothing);
       expect(find.text('반 현황'), findsOneWidget);
       expect(find.text('관리'), findsOneWidget);
       await tester.tap(findKr('지금은 방학이에요'));
@@ -690,7 +690,7 @@ void main() {
       // 목록은 아는 학기로 그대로 나눠요
       expect(find.text('지금 학기'), findsOneWidget);
       expect(find.textContaining('다음 학기 (준비 중'), findsOneWidget);
-      expect(find.textContaining('지금 학기 반이 없어요'), findsNothing);
+      expect(findKrContaining('지금 학기 반이 없어요'), findsNothing);
 
       // 학기 번호가 틀릴 수 있는 반 추가와 복사는 막아요
       await tester.tap(find.text('반 추가'));
@@ -727,7 +727,7 @@ void main() {
       expect(find.byTooltip('더 보기'), findsNWidgets(2));
       expect(find.text('지금 학기'), findsNothing);
       expect(find.textContaining('다음 학기 (준비 중'), findsNothing);
-      expect(find.textContaining('지금 학기 반이 없어요'), findsNothing);
+      expect(findKrContaining('지금 학기 반이 없어요'), findsNothing);
     });
 
     for (final (label, admin) in [
@@ -877,7 +877,7 @@ void main() {
           );
           expect(tester.takeException(), isNull);
           await tester.scrollUntilVisible(
-            find.textContaining('같은 이름이 둘 이상이에요'),
+            findKrContaining('같은 이름이 둘 이상이에요'),
             200,
             scrollable: find.byType(Scrollable).last,
           );

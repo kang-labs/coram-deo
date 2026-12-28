@@ -278,6 +278,7 @@ class _TemplateScreenState extends ConsumerState<TemplateScreen> {
                   _number(i, p, k, scoreLabel(-(p.minus[k] ?? 0))),
                 ),
     ];
+    final subtitle = Theme.of(context).textTheme.bodyMedium!.merge(const TextStyle(fontSize: 13));
     return PopScope(
       canPop: _leaving || _draft == widget.initial,
       onPopInvokedWithResult: (didPop, _) async {
@@ -287,14 +288,12 @@ class _TemplateScreenState extends ConsumerState<TemplateScreen> {
       },
       child: Scaffold(
         appBar: AppBar(
+          toolbarHeight: toolbarHeightFor(context, subtitle: subtitle),
           title: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('${widget.label} 틀', overflow: TextOverflow.ellipsis),
-              MutedText(
-                widget.used == 0 ? '지금 쓰는 반이 없어요' : '지금 ${widget.used}개 반이 써요',
-                style: const TextStyle(fontSize: 13),
-              ),
+              MutedText(widget.used == 0 ? '지금 쓰는 반이 없어요' : '지금 ${widget.used}개 반이 써요', style: subtitle),
             ],
           ),
           actions: [

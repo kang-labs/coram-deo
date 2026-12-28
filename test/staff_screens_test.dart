@@ -24,6 +24,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/fake_course.dart';
+import 'helpers/kr_finders.dart';
 
 class _FixedToday extends TodayController {
   @override
@@ -106,17 +107,17 @@ void main() {
         overrides: [homeTabProvider.overrideWith((ref) => HomeTab.staff)],
       );
       expect(tester.takeException(), isNull);
-      expect(find.text('제자대학2학기'), findsOneWidget);
+      expect(findKr('제자대학2학기'), findsOneWidget);
       expect(find.text('검토 전'), findsOneWidget);
       expect(find.textContaining('미입력'), findsOneWidget);
       await tester.tap(find.text('관리'));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
-      expect(find.text('반과 학기'), findsOneWidget);
-      expect(find.text('과정 틀'), findsOneWidget);
+      expect(findKr('반과 학기'), findsOneWidget);
+      expect(findKr('과정 틀'), findsOneWidget);
       // 국원에게는 등록과 받은 피드백이 안 보여요
-      expect(find.text('양육국 등록'), findsNothing);
-      expect(find.text('받은 피드백'), findsNothing);
+      expect(findKr('양육국 등록'), findsNothing);
+      expect(findKr('받은 피드백'), findsNothing);
     });
   }
 
@@ -143,7 +144,7 @@ void main() {
       width: 320,
     );
     expect(tester.takeException(), isNull);
-    expect(find.textContaining('같은 이름이 둘 이상이에요 (1명)'), findsOneWidget);
+    expect(findKrContaining('같은 이름이 둘 이상이에요 (1명)'), findsOneWidget);
   });
 
   test('반 현황: 출석부를 보고 돌아오면 그 반만 새로 읽음', () async {

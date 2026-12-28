@@ -11,3 +11,14 @@ Finder findKr(String s) => find.byWidgetPredicate((w) {
   final t = w.data ?? w.textSpan?.toPlainText();
   return t != null && plainKr(t) == s;
 }, description: '글 "$s"');
+
+/// [findKr]의 일부 일치판
+Finder findKrContaining(String s, {bool skipOffstage = true}) => find.byWidgetPredicate(
+  (w) {
+    if (w is! Text) return false;
+    final t = w.data ?? w.textSpan?.toPlainText();
+    return t != null && plainKr(t).contains(s);
+  },
+  description: '"$s"이 든 글',
+  skipOffstage: skipOffstage,
+);
