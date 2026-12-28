@@ -197,6 +197,8 @@ void main() {
     expect(find.byType(BottomSheet), findsOneWidget);
     Navigator.of(tester.element(find.byType(BottomSheet))).pop();
     await tester.pumpAndSettle();
+    // 처음에 이은 예전 기록은 지워져서 다시 만들어요
+    db.docs['courses/jedae2/members/old'] = {'name': '이순신', 'record': <String, dynamic>{}};
     await import();
     await tester.pump(const Duration(seconds: 9));
     await tester.pumpAndSettle();

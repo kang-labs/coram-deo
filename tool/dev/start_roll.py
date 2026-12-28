@@ -3,7 +3,7 @@
 사용법 (프로젝트 폴더에서):
     firebase projects:list                     # 먼저 한 번: 로그인 토큰을 새로 받아요 (1시간 지나면 만료)
     python tool/dev/start_roll.py              # 세어 보기만 해요. 아무것도 안 바꿔요
-    python tool/dev/start_roll.py --create     # roll/ok가 없을 때만 만들어요
+    python tool/dev/start_roll.py --create --production    # 실제 서버에 roll/ok가 없을 때만 만들어요
 
 - 숨긴 반과 지난 학기 반까지 모든 반의 members를 봐요. 이름은 읽지도 찍지도 않고 수만 보여요.
 - 이미 roll/ok가 있으면 아무것도 안 해요. 기존 기록은 어떤 경우에도 안 바꿔요.
@@ -65,7 +65,10 @@ def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="새로 들어온 사람 확인 켜기 (지금 있는 폰은 모두 확인된 것으로)")
     ap.add_argument("--create", action="store_true", help="세어 보기만 하지 않고 roll/ok를 만들기 (없을 때만)")
+    ap.add_argument("--production", action="store_true", help="실제 서버에 만들 때 --create와 함께 꼭 붙여야 해요")
     args = ap.parse_args()
+    if args.create and not EMULATOR and not args.production:
+        sys.exit("실제 서버에 만들려면 --production도 붙여 주세요. 아무것도 안 했어요.")
     token = "owner" if EMULATOR else seed.access_token()
 
     print("에뮬레이터" if EMULATOR else "실제 서버")
@@ -82,7 +85,7 @@ def main() -> None:
     if not uids or len(uids) > MAX:
         sys.exit(f"폰 수가 이상해서 멈췄어요 (1~{MAX}개여야 해요).")
     if not args.create:
-        print("세어 보기만 했어요. 만들려면 --create를 붙여 주세요.")
+        print("세어 보기만 했어요. 만들려면 --create를 붙여 주세요 (실제 서버는 --production도).")
         return
     now = int(time.time() * 1000)
     # exists=false: 그사이 누가 만들었으면 서버가 거절해요

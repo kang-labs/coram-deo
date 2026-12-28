@@ -88,10 +88,14 @@ class NameLetterRepository {
   Future<NameLetters> fetch(String cid, String id) async =>
       NameLetters.fromMap((await _doc(cid, id).get(const GetOptions(source: Source.server))).data());
 
-  /// [uid] 칸에 [letter]를 적어요. 인터넷이 없으면 예외(나중에 몰래 저장되지 않게 transaction으로).
-  Future<void> pick(String cid, String id, String uid, String letter) => _db.runTransaction((tx) async {
+  /// [uid] 칸에 [letter]를 적고, 서버에 남은 글자를 돌려줘요. 이미 골라 둔 글자가 있으면 바꾸지 않고 그 글자예요.
+  /// 인터넷이 없으면 예외(나중에 몰래 저장되지 않게 transaction으로).
+  Future<String> pick(String cid, String id, String uid, String letter) => _db.runTransaction((tx) async {
     final doc = NameLetters.fromMap((await tx.get(_doc(cid, id))).data());
+    final before = doc.picks[uid] ?? '';
+    if (before.isNotEmpty) return before;
     if (doc.usedBy(uid).contains(letter)) throw const LetterTaken();
     tx.update(_doc(cid, id), {'picks.$uid': letter});
+    return letter;
   });
 }

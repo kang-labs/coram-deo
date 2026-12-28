@@ -67,7 +67,9 @@ class _NewcomerListState extends ConsumerState<_NewcomerList> {
   /// 처음 본 순서. 처리해도 줄이 움직이지 않아 다른 사람을 잘못 누르지 않아요.
   final _order = <String>[];
   final _done = <String, _Done>{};
-  final _busy = <String>{};
+
+  /// 서버에 보내는 중인 사람. 폰에서는 목록이 먼저 바뀌어서, 끝날 때까지 줄을 그대로 두려고 사람도 담아요.
+  final _busy = <String, Newcomer>{};
 
   /// 처리한 뒤 목록에서 빠진 사람. 다시 나타나면(되돌리기 등) 새로 들어온 사람으로 다시 보여요.
   final _left = <String>{};
@@ -99,11 +101,11 @@ class _NewcomerListState extends ConsumerState<_NewcomerList> {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     final keys = {for (final n in people) _key(n)};
-    setState(() => _busy.addAll(keys));
+    setState(() => _busy.addAll({for (final n in people) _key(n): n}));
     final ok = await tryInSheet(context, work);
     if (!mounted) return;
     setState(() {
-      _busy.removeAll(keys);
+      keys.forEach(_busy.remove);
       if (ok) {
         for (final n in people) {
           _done[_key(n)] = (who: n, text: row, undo: undo);
@@ -111,6 +113,8 @@ class _NewcomerListState extends ConsumerState<_NewcomerList> {
       }
     });
     if (!ok) return;
+    // 보내는 사이에 이미 목록에서 빠졌으면 여기서 알아 둬요
+    _onList(ref.read(newcomersProvider).valueOrNull);
     final left = [
       for (final n in ref.read(newcomersProvider).valueOrNull ?? const <Newcomer>[])
         if (!_done.containsKey(_key(n))) n,
@@ -142,7 +146,7 @@ class _NewcomerListState extends ConsumerState<_NewcomerList> {
 
   Future<void> _undo(String key) async {
     final d = _done[key]!;
-    setState(() => _busy.add(key));
+    setState(() => _busy[key] = d.who);
     final ok = await tryInSheet(context, d.undo);
     if (!mounted) return;
     setState(() {
@@ -153,7 +157,7 @@ class _NewcomerListState extends ConsumerState<_NewcomerList> {
 
   Widget _row(String key, Newcomer n, bool offline) {
     final done = _done[key];
-    final off = offline || _busy.contains(key);
+    final off = offline || _busy.containsKey(key);
     final Widget action;
     if (done != null) {
       action = Row(
@@ -207,7 +211,7 @@ class _NewcomerListState extends ConsumerState<_NewcomerList> {
     }
     final rows = [
       for (final k in _order)
-        if (waiting[k] ?? _done[k]?.who case final n?) _row(k, n, offline),
+        if (waiting[k] ?? _busy[k] ?? _done[k]?.who case final n?) _row(k, n, offline),
     ];
     final easy = [
       for (final n in waiting.values)
@@ -255,7 +259,7 @@ class _NewcomerListState extends ConsumerState<_NewcomerList> {
 Future<bool> confirmExpel(BuildContext context, Newcomer n) => showConfirmDialog(
   context,
   title: '${personName(n.member.name)}을 내보낼까요?',
-  body: '${n.course.name}에서 빠져요.',
+  body: '이 폰은 어느 반에도 기록을 올릴 수 없어요.\n반을 잘못 골랐으면 확인한 뒤 옮겨 주세요.',
   ok: '내보내기',
   keepWords: true,
 );

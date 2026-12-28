@@ -88,17 +88,18 @@ class _SameNamePageState extends ConsumerState<SameNamePage> {
       await showInfoDialog(context, body: RenameProblem.leader.message, keepWords: true);
       return;
     }
+    late ({String id, List<String> asked}) ask;
     await _run(
       () async {
-        await repo.askLetters(_c.id, await repo.fetchDocs(_c.id), people, confirm: _confirm);
+        ask = await repo.askLetters(_c.id, {for (final m in people) m.uid}, confirm: _confirm);
         refreshPeople(container, _c.id);
       },
       (navigator, messenger) => showDone(
         navigator.context,
         messenger,
-        '앱을 열면 본인에게 이름을 물어봐요.',
+        ask.asked.isEmpty ? '이미 본인이 골랐어요.' : '앱을 열면 본인에게 이름을 물어봐요.',
         undo: () async {
-          await repo.unaskLetters(_c.id, people, unconfirm: _confirm);
+          await repo.unaskLetters(_c.id, ask, unconfirm: _confirm);
           refreshPeople(container, _c.id);
         },
       ),

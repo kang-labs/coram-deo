@@ -22,17 +22,25 @@ import 'link_records.dart';
 /// 관리자 '사용자 관리'에서 사람을 누르면 올라오는 창: 반·마지막으로 올린 날,
 /// '이름 바꾸기', '데이터 가져와 주기'(앱을 다시 깐 사람에게 예전 기록을 넣어 줘요), '반 옮기기', '출석부에서 지우기'(잘못 들어온 사람).
 /// [courseMembers]는 그 반 출석부 전체예요(가져올 기록 후보). [phoneCid]는 그 폰이 아직 있는 반(옮기기 상자가 있을 때).
+/// 부르는 쪽이 모르면([phoneKnown] 아님) '반 옮기기'를 할 때 서버에서 찾아요.
 Future<void> showMemberSheet(
   BuildContext context,
   Course course,
   Member m,
   List<Member> courseMembers, {
   String? phoneCid,
+  bool phoneKnown = true,
 }) => showAppSheet(
   context,
   scrollable: true,
   builder: (_) => SheetPages(
-    first: _MemberSheet(course: course, member: m, courseMembers: courseMembers, phoneCid: phoneCid),
+    first: _MemberSheet(
+      course: course,
+      member: m,
+      courseMembers: courseMembers,
+      phoneCid: phoneCid,
+      phoneKnown: phoneKnown,
+    ),
   ),
 );
 
@@ -50,12 +58,19 @@ String memberDocLine(Member d) =>
     '마지막으로 올린 날 ${_day(d.updatedAt)}, ${d.record.isEmpty ? '기록 없음' : '${d.record.weekCount}주 기록'}';
 
 class _MemberSheet extends ConsumerWidget {
-  const _MemberSheet({required this.course, required this.member, required this.courseMembers, this.phoneCid});
+  const _MemberSheet({
+    required this.course,
+    required this.member,
+    required this.courseMembers,
+    required this.phoneCid,
+    required this.phoneKnown,
+  });
 
   final Course course;
   final Member member;
   final List<Member> courseMembers;
   final String? phoneCid;
+  final bool phoneKnown;
 
   /// 창을 닫고 서버 일을 한 뒤 알림. 끝나면 사용자 목록·출석부를 다시 읽어요.
   /// 알림에 단추가 필요하면 [done] 대신 [onDone]으로 직접 띄워요.
@@ -72,6 +87,8 @@ class _MemberSheet extends ConsumerWidget {
     try {
       await work();
       onDone == null ? messenger.showSnackBar(SnackBar(content: Text(done))) : onDone(messenger, navigator);
+    } on ScreenOutdated {
+      messenger.showSnackBar(const SnackBar(content: KeepAllText(ScreenOutdated.message)));
     } on FirebaseException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(_failMessage(e.code))));
     } catch (e) {
@@ -134,19 +151,26 @@ class _MemberSheet extends ConsumerWidget {
     await _run(
       context,
       ref,
-      () => repo.moveMember(course, member, to, phoneCid: phoneCid),
+      () async => repo.moveMember(
+        course,
+        member,
+        to,
+        phoneCid: phoneKnown ? phoneCid : await repo.fetchPhoneCourse(member.uid).timeout(const Duration(seconds: 15)),
+      ),
       '${member.name} 님을 ${to.name}(으)로 옮겼어요.',
     );
   }
 
   Future<void> _remove(BuildContext context, WidgetRef ref) async {
+    final older = member.older.length;
     final ok = await showConfirmDialog(
       context,
       title: '${member.name} 님을 출석부에서 지울까요?',
       body:
           '${course.fullTitle} 출석부에서 빠지고, 반장·총무로 인정돼 있었다면 그것도 풀려요.\n'
           '그 사람 폰에는 다음에 앱을 열 때 반 고르기 화면이 떠요.\n'
-          '그 사람 폰의 체크 기록은 지워지지 않아요.',
+          '그 사람 폰의 체크 기록은 지워지지 않아요.'
+          '${older == 0 ? '' : '\n같은 이름의 예전 기록 $older개는 남아요.'}',
       ok: '지우기',
     );
     if (!ok || !context.mounted) return;

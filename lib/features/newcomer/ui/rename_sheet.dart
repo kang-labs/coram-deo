@@ -204,6 +204,16 @@ class _RenamePageState extends ConsumerState<RenamePage> {
         onChanged: (_) => setState(() => _problem = null),
       ),
       const SizedBox(height: 14),
+      // 정말 같은 사람인지 앱은 몰라서(동명이인일 수 있어요) 고른 폰만 바꿔요
+      if (widget.member.older.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: MutedText(
+            '같은 이름의 예전 기록 ${widget.member.older.length}개는 그대로예요.',
+            keepWords: true,
+            style: const TextStyle(fontSize: 13),
+          ),
+        ),
       if (_problem != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: ProblemText(_problem!)),
       FilledButton(
         onPressed: _busy || typed.isEmpty

@@ -5,6 +5,8 @@ import 'package:coram_deo/features/course/logic/course_providers.dart';
 import 'package:coram_deo/features/feedback/logic/feedback_providers.dart';
 import 'package:coram_deo/features/feedback/ui/feedback_screens.dart';
 import 'package:coram_deo/features/home/logic/home_providers.dart';
+import 'package:coram_deo/features/newcomer/data/roll_repository.dart';
+import 'package:coram_deo/features/newcomer/logic/roll_providers.dart';
 import 'package:coram_deo/features/notice/data/notice_repository.dart';
 import 'package:coram_deo/features/notice/logic/notice_providers.dart';
 import 'package:coram_deo/features/notice/ui/notice_screens.dart';
@@ -18,6 +20,7 @@ import 'package:coram_deo/features/staff/logic/class_book.dart';
 import 'package:coram_deo/features/staff/logic/staff_providers.dart';
 import 'package:coram_deo/features/staff/ui/staff_tab.dart';
 import 'package:coram_deo/features/week/logic/week_providers.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -120,6 +123,39 @@ void main() {
       expect(findKr('받은 피드백'), findsNothing);
     });
   }
+
+  testWidgets('양육국 탭: 확인 명단이 없으면 새로 들어온 사람 카드가 없음, 있으면 보임', (tester) async {
+    final course = fakeCourse();
+    for (final on in [false, true]) {
+      final db = FakeFirebaseFirestore();
+      await RosterRepository(db).upload(course.id, 'new', '박하늘', CourseRecord.empty);
+      if (on) {
+        await db.doc('roll/ok').set({
+          'uids': {'x': 1},
+        });
+      }
+      await _pump(
+        tester,
+        StaffTab(key: UniqueKey()),
+        overrides: [
+          homeTabProvider.overrideWith((ref) => HomeTab.staff),
+          rollProvider.overrideWith((ref) => RollRepository(db).watch()),
+          semesterProvider.overrideWith((ref) => Stream.value(null)),
+          classDataProvider.overrideWith(
+            (ref, cid) async => (
+              docs: await RosterRepository(db).fetchDocs(cid),
+              changes: const <String, Map<int, ScoreChange>>{},
+              reviews: const <int, Review>{},
+            ),
+          ),
+        ],
+      );
+      expect(tester.takeException(), isNull);
+      expect(findKrContaining('새로 들어온 사람'), on ? findsOneWidget : findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+  });
 
   testWidgets('같은 이름이 둘이면 출석부 이름 아래와 반 카드에 알림 (반장·총무에게는 안 보임)', (tester) async {
     final twins = [

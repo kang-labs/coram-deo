@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:coram_deo/app/app.dart';
 import 'package:coram_deo/app/layout.dart';
 import 'package:coram_deo/app/theme.dart';
@@ -29,6 +31,12 @@ class _FixedToday extends TodayController {
 
 Member _m(String uid, String name, int minute, [CourseRecord record = CourseRecord.empty]) =>
     Member(uid: uid, name: name, record: record, updatedAt: DateTime(2026, 10, 1, 0, minute));
+
+/// 폰이 있는 반을 물어도 답이 안 오는 서버
+class _NoAnswer extends Fake implements RosterRepository {
+  @override
+  Future<String?> fetchPhoneCourse(String uid) => Completer<String?>().future;
+}
 
 void main() {
   test('반장·총무(예전 반, 이름만): 서버 형식 읽기·쓰기, 띄어쓰기 무시, 새 학기 사본은 비움', () {
@@ -193,7 +201,7 @@ void main() {
       ProviderScope(
         overrides: [
           todayProvider.overrideWith(_FixedToday.new),
-          phoneCourseProvider.overrideWith((ref, uid) async => null),
+          adminRosterRepositoryProvider.overrideWithValue(_NoAnswer()),
         ],
         child: MaterialApp(
           theme: AppTheme.of(AppThemeId.fallback),
@@ -207,6 +215,8 @@ void main() {
     expect(find.textContaining('총점이나 체크 칸을 누르면'), findsOneWidget);
     expect(find.textContaining('newUid'), findsNothing);
     expect(find.textContaining('예전'), findsNothing);
+    // 빠르게 두 번 눌러도 창은 바로, 하나만
+    await tester.tap(find.text('이순신').first);
     await tester.tap(find.text('이순신').first);
     await tester.pumpAndSettle();
     expect(findKr('이름 바꾸기'), findsOneWidget);

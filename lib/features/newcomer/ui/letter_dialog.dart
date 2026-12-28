@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -36,6 +38,28 @@ class _LetterDialogState extends ConsumerState<_LetterDialog> {
   bool _saving = false;
   String? _problem;
 
+  /// 글자를 빠르게 두 번 눌러도 바로 저장되지 않게, 묻는 쪽으로 바뀐 뒤 잠깐은 단추를 눌러도 가만히 있어요
+  static const _settle = Duration(milliseconds: 500);
+  Timer? _settling;
+
+  @override
+  void dispose() {
+    _settling?.cancel();
+    super.dispose();
+  }
+
+  void _choosing(String letter) => setState(() {
+    _letter = letter;
+    _settling?.cancel();
+    _settling = Timer(_settle, () {});
+  });
+
+  VoidCallback? _tap(VoidCallback then) => _saving
+      ? null
+      : () {
+          if (!(_settling?.isActive ?? false)) then();
+        };
+
   Future<void> _save() async {
     final (:cid, :id, :uid, name: _, picked: _, used: _) = widget.question;
     final letter = _letter!;
@@ -46,9 +70,9 @@ class _LetterDialogState extends ConsumerState<_LetterDialog> {
       _problem = null;
     });
     try {
-      await repo.pick(cid, id, uid, letter).timeout(const Duration(seconds: 15));
-      await names.set('$_base$letter');
-      if (mounted) Navigator.pop(context, '$_base$letter');
+      final saved = await repo.pick(cid, id, uid, letter).timeout(const Duration(seconds: 15));
+      await names.set('$_base$saved');
+      if (mounted) Navigator.pop(context, '$_base$saved');
     } on LetterTaken {
       _again({..._used, letter}, '방금 다른 분이 골랐어요. 다시 골라 주세요.');
     } catch (e) {
@@ -115,7 +139,7 @@ class _LetterDialogState extends ConsumerState<_LetterDialog> {
               name: '$_base$l',
               note: _used.contains(l) ? '이미 있어요' : null,
               selected: false,
-              onTap: _used.contains(l) ? null : () => setState(() => _letter = l),
+              onTap: _used.contains(l) ? null : () => _choosing(l),
             ),
         ],
       ),
@@ -137,7 +161,7 @@ class _LetterDialogState extends ConsumerState<_LetterDialog> {
       const SizedBox(height: 18),
       FilledButton(
         style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(60), textStyle: text),
-        onPressed: _saving ? null : _save,
+        onPressed: _tap(_save),
         child: _saving
             ? const SizedBox.square(dimension: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
             : const KeepAllText('맞아요'),
@@ -145,7 +169,7 @@ class _LetterDialogState extends ConsumerState<_LetterDialog> {
       const SizedBox(height: 10),
       OutlinedButton(
         style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(60), textStyle: text),
-        onPressed: _saving ? null : () => setState(() => _letter = null),
+        onPressed: _tap(() => setState(() => _letter = null)),
         child: const KeepAllText('다시 고르기'),
       ),
     ];

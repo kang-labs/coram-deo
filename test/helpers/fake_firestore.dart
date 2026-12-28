@@ -28,6 +28,19 @@ class FakeFirestore extends Fake implements FirebaseFirestore {
   @override
   WriteBatch batch() => _Batch(this);
 
+  @override
+  Future<T> runTransaction<T>(
+    TransactionHandler<T> transactionHandler, {
+    Duration timeout = const Duration(seconds: 30),
+    int maxAttempts = 5,
+  }) async {
+    if (server == FakeServer.offline) throw FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
+    final tx = _Tx(this);
+    final result = await transactionHandler(tx);
+    await tx.batch.commit();
+    return result;
+  }
+
   Future<void> _write(List<void Function()> ops) async {
     if (server == FakeServer.denied) {
       throw FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied');
@@ -116,6 +129,33 @@ class _Meta extends Fake implements SnapshotMetadata {
   final bool isFromCache;
   @override
   final bool hasPendingWrites;
+}
+
+class _Tx extends Fake implements Transaction {
+  _Tx(FakeFirestore db) : batch = _Batch(db);
+
+  final _Batch batch;
+
+  @override
+  Future<DocumentSnapshot<T>> get<T extends Object?>(DocumentReference<T> documentReference) => documentReference.get();
+
+  @override
+  Transaction set<T>(DocumentReference<T> documentReference, T data, [SetOptions? options]) {
+    batch.set(documentReference, data, options);
+    return this;
+  }
+
+  @override
+  Transaction update(DocumentReference documentReference, Map<String, dynamic> data) {
+    batch.update(documentReference, data);
+    return this;
+  }
+
+  @override
+  Transaction delete(DocumentReference documentReference) {
+    batch.delete(documentReference);
+    return this;
+  }
 }
 
 class _Batch extends Fake implements WriteBatch {

@@ -63,6 +63,16 @@ class RollRepository {
     }
   }
 
+  /// [cutoff]보다 먼저 확인한 폰들. 명단을 안 쓰면 빈 목록.
+  Future<List<String>> confirmedBefore(DateTime cutoff) async {
+    final uids = (await _ok.get(_server)).data()?['uids'];
+    return [
+      if (uids is Map)
+        for (final e in uids.entries)
+          if (e.value case final num at when at < cutoff.millisecondsSinceEpoch) '${e.key}',
+    ];
+  }
+
   void addTo(WriteBatch batch, Iterable<String> uids) {
     final now = DateTime.now().millisecondsSinceEpoch;
     batch.update(_ok, {for (final u in uids) 'uids.$u': now});

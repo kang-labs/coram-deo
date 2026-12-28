@@ -1,4 +1,6 @@
 // 새 사람 확인 화면: 새로 들어온 사람 창, 같은 이름 창, 이름 바꾸기, 글자 고르기 창, 느낌표
+import 'dart:async';
+
 import 'package:coram_deo/app/theme.dart';
 import 'package:coram_deo/core/firebase_providers.dart';
 import 'package:coram_deo/core/local_storage.dart';
@@ -19,7 +21,11 @@ import 'package:coram_deo/features/roster/logic/roster_providers.dart';
 import 'package:coram_deo/features/roster/ui/member_sheet.dart';
 import 'package:coram_deo/features/staff/logic/class_book.dart';
 import 'package:coram_deo/features/staff/logic/staff_providers.dart';
+import 'package:coram_deo/features/course/data/semester_state.dart';
+import 'package:coram_deo/features/home/ui/home_shell.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_core_platform_interface/test.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,11 +103,27 @@ class _Screen {
     await tap(find.text('열기'));
   }
 
+  /// 글자를 고른 직후 단추가 잠깐 안 눌리는 시간
+  Future<void> settle() => tester.pump(const Duration(milliseconds: 500));
+
   Future<void> tap(Finder f) async {
     await tester.ensureVisible(f);
     await tester.tap(f);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  }
+}
+
+/// 폰에서는 목록이 먼저 바뀌고, 서버 확인은 [server]가 끝나야 와요
+class _SlowRoll extends RollRepository {
+  _SlowRoll(super.db);
+
+  final server = Completer<void>();
+
+  @override
+  Future<void> confirm(Iterable<String> uids) async {
+    await super.confirm(uids);
+    await server.future;
   }
 }
 
@@ -130,6 +152,27 @@ void main() {
       expect(findKr('2명을 확인했어요.'), findsOneWidget);
       await s.tap(find.text('실행 취소'));
       expect(await s.roll, {'real'});
+    });
+
+    testWidgets('서버 확인을 기다리는 동안에도 줄이 안 움직임', (tester) async {
+      final s = _Screen(tester);
+      await s.up('p', '박하늘');
+      await s.up('q', '이새롬');
+      await s.rollOn(['x']);
+      final roll = _SlowRoll(s.db);
+      await s.show(showNewcomerSheet, overrides: [rollRepositoryProvider.overrideWithValue(roll)]);
+      final before = tester.getTopLeft(findKrContaining('이새롬'));
+      await tester.tap(find.text('확인').first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(s.container.read(newcomersProvider).valueOrNull, hasLength(1));
+      expect(findKrContaining('박하늘'), findsOneWidget);
+      expect(tester.getTopLeft(findKrContaining('이새롬')), before);
+      roll.server.complete();
+      await tester.pumpAndSettle();
+      expect(findKr('확인했어요'), findsOneWidget);
+      expect(tester.getTopLeft(findKrContaining('이새롬')), before);
     });
 
     testWidgets('내보내기는 한 번 묻고, 내보낸 사람에서 되돌리기', (tester) async {
@@ -250,13 +293,27 @@ void main() {
     expect(await s.names, {'p': '김철수A', 'q': '김철수B'});
   });
 
+  testWidgets('같은 이름의 예전 기록: 지울 때와 이름 바꿀 때 그대로라고 알려 줌', (tester) async {
+    final s = _Screen(tester);
+    await s.up('old', '김철수');
+    await s.up('new', '김철수');
+    final docs = await s.roster.fetchDocs('a');
+    final shown = docs.firstWhere((d) => d.uid == 'new').withOlder([docs.firstWhere((d) => d.uid == 'old')]);
+    await s.show((context) => showMemberSheet(context, _course, shown, [shown]));
+    await s.tap(findKr('이름 바꾸기'));
+    expect(findKr('같은 이름의 예전 기록 1개는 그대로예요.'), findsOneWidget);
+    await s.tap(find.byTooltip('뒤로'));
+    await s.tap(findKr('출석부에서 지우기'));
+    expect(findKrContaining('같은 이름의 예전 기록 1개는 남아요.'), findsOneWidget);
+  });
+
   group('글자 고르는 창', () {
     Future<(_Screen, LetterQuestion)> ask(WidgetTester tester) async {
       final s = _Screen(tester);
       await s.up('p', '김철수');
       await s.up('q', '김철수');
       final docs = await s.roster.fetchDocs('a');
-      await s.roster.askLetters('a', docs, docs);
+      await s.roster.askLetters('a', [for (final d in docs) d.uid]);
       return (s, (cid: 'a', id: NameLetters.idOf('김철수'), uid: 'p', name: '김철수', picked: '', used: {'A'}));
     }
 
@@ -268,12 +325,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(findKr('맞으세요?'), findsNothing);
       await s.tap(findKr('김철수C'));
+      await s.settle();
       await s.tap(findKr('다시 고르기'));
       await s.tap(findKr('김철수B'));
       expect(findKr('맞으세요?'), findsOneWidget);
+      await s.settle();
       await s.tap(findKr('맞아요'));
       expect(s.container.read(myNameProvider), '김철수B');
       expect((await NameLetterRepository(s.db).fetch('a', q.id)).picks['p'], 'B');
+    });
+
+    testWidgets('글자를 빠르게 두 번 눌러도 맞아요가 안 눌림', (tester) async {
+      final (s, q) = await ask(tester);
+      await s.show((context) => showLetterDialog(context, q));
+      await tester.tap(findKr('김철수B'));
+      await tester.pump();
+      await tester.tap(findKr('맞아요'));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(findKr('맞으세요?'), findsOneWidget);
+      expect((await NameLetterRepository(s.db).fetch('a', q.id)).picks['p'], '');
+      await tester.pump(const Duration(milliseconds: 500));
+      await s.tap(findKr('맞아요'));
+      expect(s.container.read(myNameProvider), '김철수B');
     });
 
     testWidgets('그사이 다른 분이 골랐으면 다시 고르기', (tester) async {
@@ -281,10 +354,122 @@ void main() {
       await s.show((context) => showLetterDialog(context, q));
       await s.tap(findKr('김철수B'));
       await NameLetterRepository(s.db).pick('a', q.id, 'q', 'B');
+      await s.settle();
       await s.tap(findKr('맞아요'));
       expect(findKr('방금 다른 분이 골랐어요. 다시 골라 주세요.'), findsOneWidget);
       expect(findKr('이미 있어요'), findsNWidgets(2));
       expect(s.container.read(myNameProvider), '김철수');
+    });
+  });
+
+  group('앱을 켤 때', () {
+    setUpAll(() async {
+      setupFirebaseCoreMocks();
+      await Firebase.initializeApp();
+    });
+
+    /// 훈련생 p의 앱을 켜요
+    Future<ProviderContainer> start(WidgetTester tester, FakeFirebaseFirestore db, String name) async {
+      SharedPreferences.setMockInitialValues({'courseId': 'a', 'name': name});
+      final prefs = await SharedPreferences.getInstance();
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final c = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          firestoreProvider.overrideWithValue(db),
+          memberUidProvider.overrideWith((ref) async => 'p'),
+          isManagerProvider.overrideWithValue(false),
+          waitingProvider.overrideWith((ref) async => false),
+          semesterStateProvider.overrideWith((ref) => Stream.value(const SemesterState(semester: 0))),
+          allCoursesProvider.overrideWith((ref) => Stream.value([_course])),
+          currentCourseProvider.overrideWith((ref) => Stream.value(_course)),
+        ],
+      );
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp(key: UniqueKey(), theme: AppTheme.of(AppThemeId.fallback), home: const HomeShell()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return c;
+    }
+
+    Future<void> stop(WidgetTester tester, ProviderContainer c) async {
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+      await tester.pump(const Duration(milliseconds: 1));
+    }
+
+    Future<FakeFirebaseFirestore> asked() async {
+      final db = FakeFirebaseFirestore();
+      await CourseRepository(db).save(_course);
+      final roster = RosterRepository(db);
+      await roster.upload('a', 'p', '김철수', _rec);
+      await roster.upload('a', 'q', '김철수', _rec);
+      await roster.askLetters('a', ['p', 'q']);
+      return db;
+    }
+
+    testWidgets('한 번만 묻고, 그냥 닫으면 다음에 켤 때 다시 물음. 고르면 알림 한 번', (tester) async {
+      final db = await asked();
+      var c = await start(tester, db, '김철수');
+      expect(findKr('어느 쪽이세요?'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 5));
+      await tester.pumpAndSettle();
+      expect(findKr('어느 쪽이세요?'), findsNothing);
+      c.invalidate(letterQuestionProvider);
+      await tester.pumpAndSettle();
+      expect(findKr('어느 쪽이세요?'), findsNothing);
+      expect(c.read(myNameProvider), '김철수');
+      await stop(tester, c);
+
+      c = await start(tester, db, '김철수');
+      await tester.tap(findKr('김철수B'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(findKr('맞아요'));
+      await tester.pumpAndSettle();
+      expect(c.read(myNameProvider), '김철수B');
+      expect(findKr('김철수B(으)로 바꿨어요.'), findsOneWidget);
+      ScaffoldMessenger.of(tester.element(find.byType(HomeShell))).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(findKr('김철수B(으)로 바꿨어요.'), findsNothing);
+      await stop(tester, c);
+
+      c = await start(tester, db, '김철수B');
+      expect(findKr('어느 쪽이세요?'), findsNothing);
+      await stop(tester, c);
+    });
+
+    for (final name in ['김철수', '김철수C']) {
+      testWidgets('이미 A를 골랐는데 폰 이름이 $name이면 A로. 알림은 한 번', (tester) async {
+        final db = await asked();
+        await NameLetterRepository(db).pick('a', NameLetters.idOf('김철수'), 'p', 'A');
+        final c = await start(tester, db, name);
+        expect(c.read(myNameProvider), '김철수A');
+        expect(findKr('어느 쪽이세요?'), findsNothing);
+        expect(findKr('김철수A(으)로 바꿨어요.'), findsOneWidget);
+        ScaffoldMessenger.of(tester.element(find.byType(HomeShell))).removeCurrentSnackBar();
+        await tester.pumpAndSettle();
+        expect(findKr('김철수A(으)로 바꿨어요.'), findsNothing);
+        await stop(tester, c);
+      });
+    }
+
+    testWidgets('창이 떠 있을 때 앱 화면이 사라져도 오류 없음', (tester) async {
+      final c = await start(tester, await asked(), '김철수');
+      final dialog = tester.element(findKr('어느 쪽이세요?'));
+      final navigator = Navigator.of(dialog, rootNavigator: true);
+      final home = ModalRoute.of(tester.element(find.byType(HomeShell, skipOffstage: false)))!;
+      navigator.removeRoute(home);
+      await tester.pump();
+      navigator.pushReplacement(MaterialPageRoute<void>(builder: (_) => const SizedBox()));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await stop(tester, c);
     });
   });
 

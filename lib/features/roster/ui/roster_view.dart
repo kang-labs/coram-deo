@@ -21,7 +21,6 @@ import '../../week/logic/week_math.dart';
 import '../../week/logic/week_providers.dart';
 import '../../week/ui/week_range_text.dart';
 import '../data/roster_repository.dart';
-import '../logic/roster_providers.dart';
 import 'fix_sheet.dart';
 import 'member_sheet.dart';
 import 'remind_card.dart';
@@ -207,10 +206,14 @@ class _RosterViewState extends ConsumerState<RosterView> {
     );
   }
 
-  /// 양육국: 이름을 누르면 사람 창 (이름 바꾸기, 반 옮기기 등). 폰이 아직 다른 반에 있는지는 옮기기 전에 알아야 해요.
+  bool _memberOpen = false;
+
+  /// 양육국: 이름을 누르면 사람 창 (이름 바꾸기, 반 옮기기 등). 빠르게 두 번 눌러도 하나만 떠요.
   Future<void> _openMember(Member m, List<Member> members) async {
-    final phoneCid = await ref.read(phoneCourseProvider(m.uid).future);
-    if (mounted) await showMemberSheet(context, _c, m, members, phoneCid: phoneCid);
+    if (_memberOpen) return;
+    _memberOpen = true;
+    await showMemberSheet(context, _c, m, members, phoneKnown: false);
+    _memberOpen = false;
   }
 
   Future<void> _save(List<Member> members) {

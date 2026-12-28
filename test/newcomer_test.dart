@@ -23,12 +23,24 @@ final _b = fakeCourse().copyWith(id: 'b', name: 'B반');
 
 final _rec = CourseRecord.empty.withValue(1, 'attend', 'att', 'o');
 
+class _Server extends FakeFirebaseFirestore {
+  /// 못 읽는 문서 (인터넷이 끊긴 것처럼)
+  String? unreadable;
+
+  @override
+  Future<void> maybeThrowSecurityException(String path, Object method) async {
+    if ('$method'.endsWith('read') && path == unreadable) {
+      throw FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
+    }
+  }
+}
+
 void main() {
-  late FakeFirebaseFirestore db;
+  late _Server db;
   late RosterRepository roster;
 
   setUp(() async {
-    db = FakeFirebaseFirestore();
+    db = _Server();
     roster = RosterRepository(db);
     await CourseRepository(db).save(_a);
     await CourseRepository(db).save(_b);
@@ -46,6 +58,7 @@ void main() {
   };
   Future<Member> doc(String uid, [String cid = 'a']) async =>
       (await roster.fetchDocs(cid)).firstWhere((m) => m.uid == uid);
+  Set<String> uids(List<Member> docs) => {for (final d in docs) d.uid};
   Future<Map<String, dynamic>?> read(String path) async => (await db.doc(path).get()).data();
   String letters(String name) => 'courses/a/names/${NameLetters.idOf(name)}';
 
@@ -214,11 +227,11 @@ void main() {
       await up('q', '김철수');
       await rollOn(['p']);
       final docs = await roster.fetchDocs('a');
-      await roster.askLetters('a', docs, docs, confirm: ['q']);
+      final asked = await roster.askLetters('a', uids(docs), confirm: ['q']);
       expect(await table(), {'p': '김철수', 'q': '김철수'});
       expect(await roll(), {'p', 'q'});
       expect((await read(letters('김철수')))!['picks'], {'p': '', 'q': ''});
-      await roster.unaskLetters('a', docs, unconfirm: ['q']);
+      await roster.unaskLetters('a', asked, unconfirm: ['q']);
       expect((await read(letters('김철수')))!['picks'], isEmpty);
       expect((await doc('p')).ask, isNull);
       expect(await roll(), {'p'});
@@ -229,7 +242,7 @@ void main() {
       await up('q', '김철수B');
       await up('n', '김철수');
       final docs = await roster.fetchDocs('a');
-      await roster.askLetters('a', docs, docs);
+      await roster.askLetters('a', uids(docs));
       final d = NameLetters.fromMap(await read(letters('김철수')));
       expect(d.picks, {'n': ''});
       expect(d.usedBy('n'), {'A', 'B'});
@@ -239,7 +252,7 @@ void main() {
       await up('p', '김철수');
       await up('q', '김철수');
       final docs = await roster.fetchDocs('a');
-      await roster.askLetters('a', docs, docs);
+      await roster.askLetters('a', uids(docs));
       final repo = NameLetterRepository(db);
       final id = NameLetters.idOf('김철수');
       await repo.pick('a', id, 'p', 'A');
@@ -252,7 +265,7 @@ void main() {
       await up('p', '김철수');
       await up('q', '김철수');
       var docs = await roster.fetchDocs('a');
-      await roster.askLetters('a', docs, docs);
+      await roster.askLetters('a', uids(docs));
       final repo = NameLetterRepository(db);
       final id = NameLetters.idOf('김철수');
       await repo.pick('a', id, 'p', 'A');
@@ -269,11 +282,139 @@ void main() {
     await up('p', '김철수');
     await up('q', '김철수');
     final docs = await roster.fetchDocs('a');
-    await roster.askLetters('a', docs, docs);
+    await roster.askLetters('a', uids(docs));
     await roster.giveBack('a', docs.firstWhere((d) => d.uid == 'q'), [docs.firstWhere((d) => d.uid == 'p')]);
     expect((await doc('q')).ask, isNull);
     await roster.deleteStale(['a'], DateTime.now().add(const Duration(days: 1)));
     expect(await read(letters('김철수')), isNull);
+  });
+
+  group('화면이 오래됐을 때', () {
+    test('기록 이어 주기는 서버의 지금 기록으로. 새 폰에 적은 칸이 먼저', () async {
+      await up('old', '김철수');
+      await up('new', '김철수', r: CourseRecord.empty);
+      final from = await doc('old'), to = await doc('new');
+      // 창을 열어 둔 사이 두 폰이 더 올림
+      await up('old', '김철수', r: _rec.withValue(2, 'attend', 'att', 'o').withValue(3, 'attend', 'att', 'o'));
+      await up('new', '김철수', r: CourseRecord.empty.withValue(3, 'attend', 'att', 'x'));
+      await roster.giveBack('a', to, [from]);
+      expect((await doc('new')).record, _rec.withValue(2, 'attend', 'att', 'o').withValue(3, 'attend', 'att', 'x'));
+    });
+
+    test('기록 이어 주기: 그사이 예전 문서가 없어졌으면 아무것도 안 바꿈', () async {
+      await up('old', '김철수');
+      await up('new', '김철수', r: CourseRecord.empty);
+      final from = await doc('old'), to = await doc('new');
+      await db.doc('courses/a/members/old').delete();
+      await expectLater(roster.giveBack('a', to, [from]), throwsA(isA<ScreenOutdated>()));
+      expect((await doc('new')).record, CourseRecord.empty);
+      expect(await read('courses/a/restores/new'), isNull);
+    });
+
+    test('기록 이어 주기: 서버를 못 읽으면 예외, 아무것도 안 바꿈', () async {
+      await up('old', '김철수');
+      await up('new', '김철수', r: CourseRecord.empty);
+      final from = await doc('old'), to = await doc('new');
+      db.unreadable = 'courses/a/members/new';
+      await expectLater(roster.giveBack('a', to, [from]), throwsA(isA<FirebaseException>()));
+      expect(await read('courses/a/members/old'), isNotNull);
+      expect(await read('courses/a/restores/new'), isNull);
+    });
+
+    test('다른 사람: 이미 고른 글자는 남기고(폰이 아직 이름을 안 올렸어도), 새 폰에만 물음', () async {
+      await up('p', '김철수');
+      await up('q', '김철수');
+      await roster.askLetters('a', ['p', 'q']);
+      final repo = NameLetterRepository(db);
+      final id = NameLetters.idOf('김철수');
+      await repo.pick('a', id, 'p', 'A');
+      await up('r', '김철수');
+      expect((await roster.askLetters('a', ['p', 'q', 'r'])).asked, unorderedEquals(['q', 'r']));
+      expect((await repo.fetch('a', id)).picks, {'p': 'A', 'q': '', 'r': ''});
+    });
+
+    test('다른 사람: 정말 같은 글자를 쓰면 둘 다 다시 물음', () async {
+      await up('p', '김철수');
+      await up('q', '김철수');
+      await roster.askLetters('a', ['p', 'q']);
+      final id = NameLetters.idOf('김철수');
+      await NameLetterRepository(db).pick('a', id, 'p', 'A');
+      await up('r', '김철수A');
+      expect((await roster.askLetters('a', ['p', 'r'])).asked, unorderedEquals(['p', 'r']));
+    });
+
+    test('다른 사람: 그사이 빠지거나 이름이 바뀐 사람이 있으면 아무것도 안 바꿈', () async {
+      await up('p', '김철수');
+      await up('q', '이사랑');
+      await rollOn(['p']);
+      await expectLater(roster.askLetters('a', ['p', 'gone'], confirm: ['gone']), throwsA(isA<ScreenOutdated>()));
+      await expectLater(roster.askLetters('a', ['p', 'q'], confirm: ['q']), throwsA(isA<ScreenOutdated>()));
+      expect(await roll(), {'p'});
+      expect(await read(letters('김철수')), isNull);
+    });
+  });
+
+  group('확인 명단에서 빼기', () {
+    test('지난 반에서 지워도 다른 반(숨긴 반도)에 있으면 확인은 그대로, 마지막 반이면 풀림', () async {
+      await CourseRepository(db).save(_b.copyWith(visible: false));
+      await up('u', '이순신');
+      await up('u', '이순신', cid: 'b');
+      await rollOn(['u']);
+      await roster.removeMember('a', await doc('u'));
+      expect(await roll(), {'u'});
+      await roster.removeMember('b', await doc('u', 'b'));
+      expect(await roll(), isEmpty);
+    });
+
+    test('다른 반을 못 읽으면 확인은 그대로', () async {
+      await up('u', '이순신');
+      await rollOn(['u']);
+      db.unreadable = 'courses/b/members/u';
+      await roster.removeMember('a', await doc('u'));
+      expect(await table(), isEmpty);
+      expect(await roll(), {'u'});
+    });
+
+    test('2년 정리: 확인한 지 오래됐고 어느 반에도 없는 폰만, 한 번에 20개까지', () async {
+      final now = DateTime.now();
+      await up('here', '이순신', cid: 'b');
+      await db.doc('roll/ok').set({
+        'uids': {'here': 1, 'recent': now.millisecondsSinceEpoch, for (var i = 0; i < 25; i++) 'gone$i': 1},
+      });
+      final cutoff = now.subtract(const Duration(days: 730));
+      // 정리할 반 목록에 없는 반에 있어도 남아요
+      await roster.deleteStale(['a'], cutoff);
+      expect((await roll()).length, 7);
+      await roster.deleteStale(['a'], cutoff);
+      expect(await roll(), {'here', 'recent'});
+    });
+  });
+
+  test('반을 지우면 이름이 든 글자 문서도 함께', () async {
+    await up('p', '김철수');
+    await up('q', '김철수');
+    await roster.askLetters('a', ['p', 'q']);
+    await CourseRepository(db).delete('a');
+    expect(await read('courses/a'), isNull);
+    expect(await read(letters('김철수')), isNull);
+  });
+
+  test('이미 고른 폰이 다시 고르면 서버에 있는 글자를 돌려줌', () async {
+    await up('p', '김철수');
+    await up('q', '김철수');
+    await roster.askLetters('a', ['p', 'q']);
+    final repo = NameLetterRepository(db);
+    final id = NameLetters.idOf('김철수');
+    expect(await repo.pick('a', id, 'p', 'A'), 'A');
+    expect(await repo.pick('a', id, 'p', 'C'), 'A');
+    expect((await repo.fetch('a', id)).picks['p'], 'A');
+  });
+
+  test('폰이 아직 있는 반: 옮기기 상자가 있는 반, 없으면 null', () async {
+    await up('u', '이순신');
+    expect(await roster.fetchPhoneCourse('u'), isNull);
+    await roster.moveMember(_a, await doc('u'), _b);
+    expect(await roster.fetchPhoneCourse('u'), 'a');
   });
 
   group('본인 폰', () {
@@ -309,7 +450,7 @@ void main() {
         for (final m in await roster.fetchDocs('a'))
           if (m.uid != 'r') m,
       ];
-      await roster.askLetters('a', docs, docs);
+      await roster.askLetters('a', uids(docs));
       final q = (await phone('p', '김철수')).read(letterQuestionProvider).valueOrNull;
       expect((q?.uid, q?.picked), ('p', ''));
       expect(q?.used, isEmpty);

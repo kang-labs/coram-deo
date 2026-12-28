@@ -104,7 +104,20 @@ class CourseRepository {
     return found.any((s) => s.docs.isNotEmpty);
   }
 
-  Future<void> delete(String id) => _col.doc(id).delete();
+  /// 반 지우기. 동명이인 글자 문서에는 이름이 들어 있어서 함께 지워요.
+  Future<void> delete(String id) async {
+    final batch = _db.batch();
+    try {
+      final names = await _col.doc(id).collection('names').get(const GetOptions(source: Source.server));
+      for (final d in names.docs) {
+        batch.delete(d.reference);
+      }
+    } on FirebaseException catch (e) {
+      debugPrint('동명이인 글자를 못 읽어서 반만 지워요: $e');
+    }
+    batch.delete(_col.doc(id));
+    await batch.commit();
+  }
 
   /// 다음 학기 반 만들기: 지금 학기 반마다 기수 +1, 날짜만 비운 사본(사람들에게는 아직 안 보임).
   Future<void> prepareNextSemester(List<Course> current, int nextSemester) {

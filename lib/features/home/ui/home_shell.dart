@@ -217,16 +217,17 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Future<void> _askLetter(LetterQuestion? q) async {
     if (q == null || !mounted) return;
     if (q.picked.isNotEmpty) {
-      // 고른 뒤 이름을 저장하기 전에 앱이 꺼졌거나, 글자를 뺀 이름으로 되돌렸을 때
-      if (splitLetter(q.name).letter.isEmpty) await _takeName('${plainName(q.name)}${q.picked}');
+      // 고른 뒤 이름을 저장하기 전에 앱이 꺼졌거나, 다른 글자로 적었을 때. 서버에 고른 글자가 맞아요.
+      if (splitLetter(q.name).letter != q.picked) await _takeName('${plainName(q.name)}${q.picked}');
       return;
     }
     if (_letterAsked) return;
     _letterAsked = true;
     final name = await showLetterDialog(context, q);
+    if (!mounted) return;
     // 확인됐다는 뜻이라 느낌표도 다시 봐요
     ref.invalidate(waitingProvider);
-    if (name != null && mounted) _tellName(name);
+    if (name != null) _tellName(name);
   }
 
   @override
@@ -282,7 +283,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ref.watch(pushSyncProvider);
     // 같은 이름: 양육국이 정해 준 이름을 받고, 물어볼 것이 있으면 물어요
     ref.listen(givenNameProvider, (_, name) => _takeName(name));
-    ref.listen(letterQuestionProvider, (_, q) => _askLetter(q.valueOrNull));
+    // 다시 읽는 동안의 옛 값으로 두 번 알리지 않게, 다 읽은 뒤에만
+    ref.listen(letterQuestionProvider, (_, q) {
+      if (!q.isLoading) _askLetter(q.valueOrNull);
+    });
     final badges = {HomeTab.notice: ref.watch(unreadNoticesProvider), HomeTab.staff: ref.watch(staffTodoProvider)};
     final shown = [
       for (final t in HomeTab.values)

@@ -30,22 +30,6 @@ final freshDocsProvider = FutureProvider.autoDispose.family<List<Member>, String
   (ref, cid) => ref.watch(adminRosterRepositoryProvider).fetchDocs(cid),
 );
 
-/// [uid] 폰이 아직 앱에서 고른 채로 있는 반 (옮기기 상자가 있는 반). 없거나 못 읽으면 null.
-final phoneCourseProvider = FutureProvider.autoDispose.family<String?, String>((ref, uid) async {
-  final repo = ref.watch(adminRosterRepositoryProvider);
-  try {
-    final courses = await ref.watch(allCoursesProvider.future);
-    final moves = await Future.wait([for (final c in courses) repo.fetchMoves(c.id)])
-        .timeout(const Duration(seconds: 5));
-    for (final (i, m) in moves.indexed) {
-      if (m.containsKey(uid)) return courses[i].id;
-    }
-  } catch (e) {
-    debugPrint('폰이 있는 반을 못 읽었어요: $e');
-  }
-  return null;
-});
-
 /// 이 폰의 익명 uid. 처음이면 익명 로그인(구글 계정 필요 없음). 실패하면(오프라인 등) null.
 final memberUidProvider = FutureProvider<String?>((ref) async {
   if (!_firebaseReady) return null;
