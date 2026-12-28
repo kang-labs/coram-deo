@@ -389,7 +389,7 @@ void main() {
 
   _everyCase('글자 고르는 창', (tester, size, scale, where) async {
     for (final name in ['김철수', '남궁아름']) {
-      final q = (cid: 'jedae2', id: 'n', uid: 'u', name: name, picked: '', used: {'A', 'B', 'C'});
+      final q = (cid: 'jedae2', id: 'n', uid: 'u', name: name, used: {'A', 'B', 'C'});
       await pumpOpen(tester, (context) => showLetterDialog(context, q), size, scale);
       _expectClean(tester, '$where $name');
       await tapKr(tester, '${name}E');

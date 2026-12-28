@@ -10,7 +10,6 @@ import '../../roster/data/name_letters.dart';
 import '../../roster/data/roster_repository.dart';
 import '../../roster/data/staff_name.dart';
 import '../../roster/logic/roster_providers.dart';
-import 'letter_dialog.dart' show plainName;
 import 'letter_grid.dart';
 import 'staff_action.dart';
 

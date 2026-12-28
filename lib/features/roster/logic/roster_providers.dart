@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:cloud_firestore/cloud_firestore.dart' show FirebaseException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -105,37 +106,34 @@ final _myStaffFixesProvider = Provider<StaffFixes?>((ref) {
   return server.isLoading ? null : server.valueOrNull;
 });
 
-/// 양육국이 정해 줘서 내 이름을 바꿔야 하면 새 이름, 아니면 null. HomeShell이 듣고 폰의 이름을 바꿔요.
-final givenNameProvider = Provider<String?>((ref) {
-  final given = ref.watch(_myStaffFixesProvider)?.name;
-  final mine = ref.watch(myNameProvider);
-  final name = given?.of(mine) ?? mine;
-  return mine.isEmpty || name == mine ? null : name;
-});
+/// 동명이인이라 본인에게 묻는 것. [used]는 남이 이미 쓰는 글자.
+typedef LetterQuestion = ({String cid, String id, String uid, String name, Set<String> used});
 
-/// 동명이인이라 본인에게 묻는 것. [picked]는 이미 고른 글자(아직이면 '').
-typedef LetterQuestion = ({String cid, String id, String uid, String name, String picked, Set<String> used});
-
-/// 양육국이 '다른 사람'이라고 해서 내 이름 뒤 글자를 물어봐야 하면 그 질문, 아니면 null.
-/// 평소에는 서버를 더 읽지 않고, 물어볼 것이 있는 폰만 문서 하나를 읽어요. 인터넷이 없으면 안 물어요.
-final letterQuestionProvider = FutureProvider<LetterQuestion?>((ref) async {
+/// 내 이름으로 지금 할 일([nameStep]): 바꿀 이름, 아니면 물어볼 글자. HomeShell이 듣고 해요.
+/// 평소에는 서버를 더 읽지 않고, 물어볼 것이 있는 폰만 문서 하나를 읽어요. 인터넷이 없으면 아무것도 안 해요.
+final myNameTodoProvider = FutureProvider<({String? name, LetterQuestion? ask})>((ref) async {
+  const nothing = (name: null, ask: null);
   final cid = ref.watch(selectedCourseIdProvider);
-  final id = ref.watch(_myStaffFixesProvider.select((f) => f?.ask));
-  final name = ref.watch(myNameProvider);
-  // 양육국이 이름까지 정해 줬으면 그 이름을 써요
-  final given = ref.watch(givenNameProvider);
-  if (cid == null || id == null || given != null || name.isEmpty || NameLetters.idOf(name) != id) return null;
+  final fixes = ref.watch(_myStaffFixesProvider);
+  final mine = ref.watch(myNameProvider);
+  if (cid == null || fixes == null) return nothing;
+  final (cells: _, name: given, ask: id) = fixes;
+  if (id == null || !needsPick(mine, given, id)) return (name: nameStep(mine, given, null).name, ask: null);
   final repo = ref.watch(nameLetterRepositoryProvider);
   final uid = await ref.watch(memberUidProvider.future);
-  if (uid == null) return null;
+  if (uid == null) return nothing;
+  var doc = const NameLetters();
   try {
-    final doc = await repo.fetch(cid, id);
-    final picked = doc.picks[uid];
-    return picked == null ? null : (cid: cid, id: id, uid: uid, name: name, picked: picked, used: doc.usedBy(uid));
+    doc = await repo.fetch(cid, id);
+  } on FirebaseException catch (e) {
+    // 물어볼 폰에서 빠졌으면 못 읽어요. 그때는 양육국이 정한 이름대로
+    if (e.code != 'permission-denied') return nothing;
   } catch (e) {
     debugPrint('이름 뒤 글자를 물을 문서를 못 읽었어요: $e');
-    return null;
+    return nothing;
   }
+  final (:name, :ask) = nameStep(mine, given, doc.picks[uid]);
+  return (name: name, ask: ask ? (cid: cid, id: id, uid: uid, name: mine, used: doc.usedBy(uid)) : null);
 });
 
 final nameLetterRepositoryProvider = Provider<NameLetterRepository>(

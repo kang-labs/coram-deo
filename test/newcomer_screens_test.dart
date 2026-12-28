@@ -23,7 +23,6 @@ import 'package:coram_deo/features/staff/logic/class_book.dart';
 import 'package:coram_deo/features/staff/logic/staff_providers.dart';
 import 'package:coram_deo/features/course/data/semester_state.dart';
 import 'package:coram_deo/features/home/ui/home_shell.dart';
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/test.dart';
 import 'package:flutter/material.dart';
@@ -32,6 +31,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/fake_course.dart';
+import 'helpers/fake_server.dart';
 import 'helpers/kr_finders.dart';
 
 final _course = fakeCourse().copyWith(id: 'a', name: '양육A반');
@@ -42,7 +42,7 @@ class _Screen {
   _Screen(this.tester);
 
   final WidgetTester tester;
-  final db = FakeFirebaseFirestore();
+  final db = FakeServerDb();
   late final roster = RosterRepository(db);
   late ProviderContainer container;
 
@@ -270,6 +270,15 @@ void main() {
       expect(await s.roll, {'old'});
     });
 
+    testWidgets('그사이 예전 폰이 빠졌으면 까닭을 알리고 명단도 다시 읽음', (tester) async {
+      final s = await open(tester);
+      expect(s.container.read(newcomersProvider).valueOrNull!.single.same, isNotEmpty);
+      await s.db.doc('courses/a/members/old').delete();
+      await s.tap(findKr('다른 사람이에요'));
+      expect(findKr(ScreenOutdated.message), findsOneWidget);
+      expect(s.container.read(newcomersProvider).valueOrNull!.single.same, isEmpty);
+    });
+
     testWidgets('뒤로 가기는 창을 닫지 않고 목록으로', (tester) async {
       final s = await open(tester);
       await s.tap(find.byTooltip('뒤로'));
@@ -314,7 +323,7 @@ void main() {
       await s.up('q', '김철수');
       final docs = await s.roster.fetchDocs('a');
       await s.roster.askLetters('a', [for (final d in docs) d.uid]);
-      return (s, (cid: 'a', id: NameLetters.idOf('김철수'), uid: 'p', name: '김철수', picked: '', used: {'A'}));
+      return (s, (cid: 'a', id: NameLetters.idOf('김철수'), uid: 'p', name: '김철수', used: {'A'}));
     }
 
     testWidgets('쓰는 글자는 못 누르고, 다시 고르기와 맞아요', (tester) async {
@@ -369,7 +378,12 @@ void main() {
     });
 
     /// 훈련생 p의 앱을 켜요
-    Future<ProviderContainer> start(WidgetTester tester, FakeFirebaseFirestore db, String name) async {
+    Future<ProviderContainer> start(
+      WidgetTester tester,
+      FakeServerDb db,
+      String name, {
+      List<Override> overrides = const [],
+    }) async {
       SharedPreferences.setMockInitialValues({'courseId': 'a', 'name': name});
       final prefs = await SharedPreferences.getInstance();
       tester.view.physicalSize = const Size(360, 780);
@@ -385,6 +399,7 @@ void main() {
           semesterStateProvider.overrideWith((ref) => Stream.value(const SemesterState(semester: 0))),
           allCoursesProvider.overrideWith((ref) => Stream.value([_course])),
           currentCourseProvider.overrideWith((ref) => Stream.value(_course)),
+          ...overrides,
         ],
       );
       await tester.pumpWidget(
@@ -403,8 +418,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 1));
     }
 
-    Future<FakeFirebaseFirestore> asked() async {
-      final db = FakeFirebaseFirestore();
+    Future<FakeServerDb> asked() async {
+      final db = FakeServerDb();
       await CourseRepository(db).save(_course);
       final roster = RosterRepository(db);
       await roster.upload('a', 'p', '김철수', _rec);
@@ -420,7 +435,7 @@ void main() {
       await tester.tapAt(const Offset(5, 5));
       await tester.pumpAndSettle();
       expect(findKr('어느 쪽이세요?'), findsNothing);
-      c.invalidate(letterQuestionProvider);
+      c.invalidate(myNameTodoProvider);
       await tester.pumpAndSettle();
       expect(findKr('어느 쪽이세요?'), findsNothing);
       expect(c.read(myNameProvider), '김철수');
@@ -441,6 +456,49 @@ void main() {
 
       c = await start(tester, db, '김철수B');
       expect(findKr('어느 쪽이세요?'), findsNothing);
+      await stop(tester, c);
+    });
+
+    testWidgets('직접 정한 김철수A를 되돌리고 다른 사람이라고 한 뒤 A를 고르면 김철수A로 끝, 알림 한 번', (tester) async {
+      final db = FakeServerDb();
+      await CourseRepository(db).save(_course);
+      final roster = RosterRepository(db);
+      await roster.upload('a', 'p', '김철수', _rec);
+      await roster.upload('a', 'q', '김철수', _rec);
+      final docs = await roster.fetchDocs('a');
+      final back = await roster.rename('a', docs, {docs.firstWhere((d) => d.uid == 'p'): '김철수A'});
+      await roster.rename('a', back.docs, back.names);
+      await roster.askLetters('a', ['p', 'q']);
+      final c = await start(tester, db, '김철수');
+      final names = <String>[];
+      c.listen(myNameProvider, (_, n) => names.add(n));
+      await tester.tap(findKr('김철수A'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(findKr('맞아요'));
+      await tester.pumpAndSettle();
+      expect(names, ['김철수A']);
+      expect(findKr('김철수A(으)로 바꿨어요.'), findsOneWidget);
+      ScaffoldMessenger.of(tester.element(find.byType(HomeShell))).removeCurrentSnackBar();
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
+      await stop(tester, c);
+    });
+
+    testWidgets('서버 값이 꼬여도 앱을 켠 동안 이름은 다섯 번까지만 바뀜', (tester) async {
+      final names = <String>[];
+      final c = await start(
+        tester,
+        await asked(),
+        '김철수',
+        overrides: [
+          myNameTodoProvider.overrideWith((ref) async {
+            names.add(ref.watch(myNameProvider));
+            return (name: names.last == '김철수' ? '김철수A' : '김철수', ask: null);
+          }),
+        ],
+      );
+      expect(names, hasLength(6));
       await stop(tester, c);
     });
 

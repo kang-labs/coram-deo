@@ -15,7 +15,6 @@ import '../../roster/logic/roster_providers.dart';
 import '../../roster/ui/link_records.dart';
 import '../logic/newcomer_providers.dart';
 import '../logic/roll_providers.dart';
-import 'letter_dialog.dart' show plainName;
 import 'newcomer_sheet.dart' show confirmExpel, expelWork;
 import 'person_row.dart';
 import 'rename_sheet.dart';
@@ -71,7 +70,16 @@ class _SameNamePageState extends ConsumerState<SameNamePage> {
     final messenger = ScaffoldMessenger.of(context);
     final navigator = Navigator.of(context);
     setState(() => _busy = true);
-    final ok = await tryInSheet(context, work);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final ok = await tryInSheet(context, () async {
+      try {
+        await work();
+      } on ScreenOutdated {
+        // 다시 열었을 때 옛 사람들이 또 보이지 않게
+        refreshPeople(container, _c.id);
+        rethrow;
+      }
+    });
     if (!mounted) return;
     setState(() => _busy = false);
     if (!ok) return;
@@ -88,7 +96,7 @@ class _SameNamePageState extends ConsumerState<SameNamePage> {
       await showInfoDialog(context, body: RenameProblem.leader.message, keepWords: true);
       return;
     }
-    late ({String id, List<String> asked}) ask;
+    late AskedLetters ask;
     await _run(
       () async {
         ask = await repo.askLetters(_c.id, {for (final m in people) m.uid}, confirm: _confirm);

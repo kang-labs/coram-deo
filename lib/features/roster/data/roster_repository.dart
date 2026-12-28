@@ -142,6 +142,9 @@ class ScreenOutdated implements Exception {
   static const message = '그사이 출석부가 바뀌었어요. 창을 닫고 다시 해 주세요.';
 }
 
+/// 글자를 물어본 것 (되돌리기용): 글자 문서, 물어본 폰들, 그 폰들의 전에 쓰던 이름들([StaffName.from])
+typedef AskedLetters = ({String id, List<String> asked, Map<String, List<String>> from});
+
 /// 이름을 못 바꾸는 까닭
 enum RenameProblem {
   length('이름을 1~20자로 적어 주세요.'),
@@ -542,53 +545,59 @@ class RosterRepository {
     Iterable<String> unconfirm = const [],
   }) async {
     final rollOn = (confirm.isNotEmpty || unconfirm.isNotEmpty) && await _roll.isOn();
-    final batch = _db.batch();
     final changed = <String, Member>{};
     final undo = <Member, String>{};
     for (final MapEntry(key: m, value: typed) in names.entries) {
       final name = typed.trim();
       if (name == m.name) continue;
-      final given = StaffName.next(name, m.rawName, m.staffName);
-      changed[m.uid] = m.renamed(given);
+      changed[m.uid] = m.renamed(StaffName.next(name, m.rawName, m.staffName));
       undo[changed[m.uid]!] = m.name;
-      batch
-        // cells는 안 보내요: 빈 값을 보내면 고친 칸이 지워져요
-        ..set(_fixes(cid).doc(m.uid), {
-          ...given.toMap(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true))
-        ..update(_course(cid).collection('members').doc(m.uid), {'name': name});
     }
     final after = [for (final d in docs) changed[d.uid] ?? d];
-    if (changed.isNotEmpty) {
-      await _renameLeaders(batch, cid, {for (final m in changed.values) m.uid: m.name});
-      // 본인이 고르는 창에서 비운 글자는 다시 고를 수 있고, 새로 쓴 글자는 못 고르게
-      final ids = {
-        for (final m in changed.values) NameLetters.idOf(m.name),
-        for (final m in names.keys) NameLetters.idOf(m.name),
-      };
+    // 본인이 고르는 창에서 비운 글자는 다시 고를 수 있고, 새로 쓴 글자는 못 고르게
+    final ids = {
+      if (changed.isNotEmpty)
+        for (final m in [...changed.values, ...names.keys]) NameLetters.idOf(m.name),
+    };
+    // 그사이 본인이 고른 글자를 덮지 않게 글자 문서는 transaction 안에서 읽어요
+    await _db.runTransaction((tx) async {
+      final letters = <String, NameLetters>{};
       for (final id in ids) {
-        final doc = await _names(cid).doc(id).get(const GetOptions(source: Source.server));
-        if (doc.exists) batch.set(_names(cid).doc(id), _letters(id, doc, after, changed.keys.toSet()).toMap());
+        final doc = await tx.get(_names(cid).doc(id));
+        if (doc.exists) letters[id] = _letters(id, NameLetters.fromMap(doc.data()), after, fresh: changed.keys.toSet());
       }
-    }
-    if (rollOn) {
-      if (confirm.isNotEmpty) _roll.addTo(batch, confirm);
-      if (unconfirm.isNotEmpty) _roll.removeFrom(batch, unconfirm);
-    }
-    await batch.commit();
+      final batch = TxBatch(tx);
+      for (final m in changed.values) {
+        final id = NameLetters.idOf(m.name), given = m.staffName!;
+        batch
+          // cells는 안 보내요: 빈 값을 보내면 고친 칸이 지워져요
+          ..set(_fixes(cid).doc(m.uid), {
+            // 글자를 뺀 이름이 돼서 본인에게 다시 묻는 폰
+            ...(letters[id]?.picks[m.uid] == '' ? given.letGo(id) : given).toMap(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true))
+          ..update(_course(cid).collection('members').doc(m.uid), {'name': m.name});
+      }
+      for (final MapEntry(key: id, value: l) in letters.entries) {
+        batch.set(_names(cid).doc(id), l.toMap());
+      }
+      if (changed.isNotEmpty) await _renameLeaders(batch, cid, {for (final m in changed.values) m.uid: m.name});
+      if (rollOn) {
+        if (confirm.isNotEmpty) _roll.addTo(batch, confirm);
+        if (unconfirm.isNotEmpty) _roll.removeFrom(batch, unconfirm);
+      }
+    });
     return (docs: after, names: undo);
   }
 
   /// 글자 문서를 지금 이름들([docs])에 맞춰요. [fresh] = 이름이 막 바뀐 폰(고른 글자도 새로), [ask] = 새로 물을 폰.
   static NameLetters _letters(
     String id,
-    DocumentSnapshot<Map<String, dynamic>> doc,
-    List<Member> docs,
-    Set<String> fresh, [
-    Set<String> ask = const {},
-  ]) {
-    final before = NameLetters.fromMap(doc.data());
+    NameLetters before,
+    List<Member> docs, {
+    Set<String> fresh = const {},
+    Iterable<String> ask = const [],
+  }) {
     final here = {
       for (final d in docs)
         if (NameLetters.idOf(d.name) == id) d.uid: splitLetter(d.name).letter,
@@ -623,11 +632,7 @@ class RosterRepository {
 
   /// 다른 사람: [uids] 폰들을 확인하고([confirm]), 본인들이 앱에서 A, B…를 고르게 해요. 물어본 폰들을 돌려줘요.
   /// 화면이 오래됐을 수 있어서 지금 서버의 이름으로 정하고, 이미 고른 글자는 정말 겹칠 때만 다시 물어요.
-  Future<({String id, List<String> asked})> askLetters(
-    String cid,
-    Iterable<String> uids, {
-    Iterable<String> confirm = const [],
-  }) async {
+  Future<AskedLetters> askLetters(String cid, Iterable<String> uids, {Iterable<String> confirm = const []}) async {
     final rollOn = confirm.isNotEmpty && await _roll.isOn();
     final docs = await fetchDocs(cid, server: true);
     final people = [
@@ -637,33 +642,43 @@ class RosterRepository {
     final ids = {for (final m in people) NameLetters.idOf(m.name)};
     if (people.length != uids.length || ids.length != 1) throw const ScreenOutdated();
     final id = ids.single;
-    final doc = await _names(cid).doc(id).get(const GetOptions(source: Source.server));
-    final asked = [for (final m in toAsk(people, NameLetters.fromMap(doc.data()).picks)) m.uid];
-    final batch = _db.batch()..set(_names(cid).doc(id), _letters(id, doc, docs, const {}, asked.toSet()).toMap());
-    for (final u in asked) {
-      batch.set(_fixes(cid).doc(u), {'ask': id, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
-    }
-    if (rollOn) _roll.addTo(batch, confirm);
-    await batch.commit();
-    return (id: id, asked: asked);
+    // 그사이 본인이 고른 글자를 덮지 않게 글자 문서는 transaction 안에서 읽어요
+    return _db.runTransaction((tx) async {
+      final before = NameLetters.fromMap((await tx.get(_names(cid).doc(id))).data());
+      final ask = toAsk(people, before.picks);
+      final asked = [for (final m in ask) m.uid];
+      final batch = TxBatch(tx)..set(_names(cid).doc(id), _letters(id, before, docs, ask: asked).toMap());
+      for (final m in ask) {
+        batch.set(_fixes(cid).doc(m.uid), {
+          'ask': id,
+          ...?m.staffName?.letGo(id).toMap(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true));
+      }
+      if (rollOn) _roll.addTo(batch, confirm);
+      return (id: id, asked: asked, from: {for (final m in ask) m.uid: ?m.staffName?.from});
+    });
   }
 
-  /// [askLetters]가 돌려준 값([ask])으로 되돌리기. 그사이 이미 고른 사람의 이름은 그대로예요.
-  Future<void> unaskLetters(
-    String cid,
-    ({String id, List<String> asked}) ask, {
-    Iterable<String> unconfirm = const [],
-  }) async {
+  /// [askLetters]가 돌려준 값([ask])으로 되돌리기. 그사이 이미 고른 사람은 고른 글자 그대로예요.
+  Future<void> unaskLetters(String cid, AskedLetters ask, {Iterable<String> unconfirm = const []}) async {
     final rollOn = unconfirm.isNotEmpty && await _roll.isOn();
-    final batch = _db.batch();
-    if (ask.asked.isNotEmpty) {
-      batch.update(_names(cid).doc(ask.id), {for (final u in ask.asked) 'picks.$u': FieldValue.delete()});
-    }
-    for (final u in ask.asked) {
-      batch.update(_fixes(cid).doc(u), {'ask': FieldValue.delete()});
-    }
-    if (rollOn) _roll.removeFrom(batch, unconfirm);
-    await batch.commit();
+    await _db.runTransaction((tx) async {
+      final names = _names(cid).doc(ask.id);
+      final picks = ask.asked.isEmpty
+          ? const <String, String>{}
+          : NameLetters.fromMap((await tx.get(names)).data()).picks;
+      final waiting = [
+        for (final u in ask.asked)
+          if (picks[u] == '') u,
+      ];
+      final batch = TxBatch(tx);
+      if (waiting.isNotEmpty) batch.update(names, {for (final u in waiting) 'picks.$u': FieldValue.delete()});
+      for (final u in waiting) {
+        batch.update(_fixes(cid).doc(u), {'ask': FieldValue.delete(), 'nameFrom': ?ask.from[u]});
+      }
+      if (rollOn) _roll.removeFrom(batch, unconfirm);
+    });
   }
 
   /// 반 문서에 적힌 반장·총무·양육국 이름도 맞춰요 (권한은 uid라 그대로)
@@ -709,20 +724,24 @@ class RosterRepository {
   Future<void> giveBack(String cid, Member to, List<Member> from) async {
     assert(from.every((o) => o.uid != to.uid));
     final rollOn = await _roll.isOn();
-    await _db.runTransaction((tx) => _giveBack(tx, cid, to.uid, [for (final o in from) o.uid], rollOn));
+    // 웹에서는 transaction 안에서 던진 예외가 다른 예외로 바뀌어서 밖에서 알려요
+    final ok = await _db.runTransaction((tx) => _giveBack(tx, cid, to.uid, [for (final o in from) o.uid], rollOn));
+    if (!ok) throw const ScreenOutdated();
   }
 
-  Future<void> _giveBack(Transaction tx, String cid, String toUid, List<String> fromUids, bool rollOn) async {
+  /// 그사이 빠진 사람이 있으면 아무것도 안 바꾸고 false
+  Future<bool> _giveBack(Transaction tx, String cid, String toUid, List<String> fromUids, bool rollOn) async {
     final members = _course(cid).collection('members');
-    Future<Member> read(String uid) async {
+    Future<Member?> read(String uid) async {
       final doc = (await tx.get(members.doc(uid))).data();
       final fixes = (await tx.get(_fixes(cid).doc(uid))).data();
-      return (doc == null ? null : Member.fromDoc(uid, doc, _staffFixes(fixes))) ?? (throw const ScreenOutdated());
+      return doc == null ? null : Member.fromDoc(uid, doc, _staffFixes(fixes));
     }
 
     // transaction은 다 읽은 다음에 써야 해요
     final to = await read(toUid);
-    final from = [for (final u in fromUids) await read(u)];
+    final from = [for (final u in fromUids) ?await read(u)];
+    if (to == null || from.length != fromUids.length) return false;
     final box = await tx.get(_restore(cid, toUid));
     var merged = CourseRecord.empty;
     for (final o in from) {
@@ -759,6 +778,7 @@ class RosterRepository {
       name: before == null ? null : StaffName.next(before.name, to.rawName, to.staffName),
     );
     if (rollOn) _roll.addTo(batch, [toUid]);
+    return true;
   }
 
   /// 관리자: 이 반에 남은 옮기기 상자들 (익명 uid → 옮길 반 id). 폰이 아직 앱을 안 연 사람들이에요.

@@ -14,12 +14,6 @@ import 'letter_grid.dart';
 Future<String?> showLetterDialog(BuildContext context, LetterQuestion question) =>
     showDialog<String>(context: context, builder: (_) => _LetterDialog(question));
 
-/// 뒤 글자를 뺀 이름 ('김철수A' → '김철수')
-String plainName(String name) {
-  final n = name.trim();
-  return splitLetter(n).letter.isEmpty ? n : n.substring(0, n.length - 1).trim();
-}
-
 class _LetterDialog extends ConsumerStatefulWidget {
   const _LetterDialog(this.question);
 
@@ -61,7 +55,7 @@ class _LetterDialogState extends ConsumerState<_LetterDialog> {
         };
 
   Future<void> _save() async {
-    final (:cid, :id, :uid, name: _, picked: _, used: _) = widget.question;
+    final (:cid, :id, :uid, name: _, used: _) = widget.question;
     final letter = _letter!;
     final repo = ref.read(nameLetterRepositoryProvider);
     final names = ref.read(myNameProvider.notifier);

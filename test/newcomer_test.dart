@@ -7,9 +7,9 @@ import 'package:coram_deo/features/record/data/course_record.dart';
 import 'package:coram_deo/features/record/logic/record_providers.dart';
 import 'package:coram_deo/features/roster/data/name_letters.dart';
 import 'package:coram_deo/features/roster/data/roster_repository.dart';
+import 'package:coram_deo/features/roster/data/staff_name.dart';
 import 'package:coram_deo/features/roster/logic/roster_providers.dart';
 import 'package:coram_deo/features/course/data/course_repository.dart';
-import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_core_platform_interface/test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,30 +17,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'helpers/fake_course.dart';
+import 'helpers/fake_server.dart';
 
 final _a = fakeCourse().copyWith(id: 'a', name: 'A반');
 final _b = fakeCourse().copyWith(id: 'b', name: 'B반');
 
 final _rec = CourseRecord.empty.withValue(1, 'attend', 'att', 'o');
 
-class _Server extends FakeFirebaseFirestore {
-  /// 못 읽는 문서 (인터넷이 끊긴 것처럼)
-  String? unreadable;
-
-  @override
-  Future<void> maybeThrowSecurityException(String path, Object method) async {
-    if ('$method'.endsWith('read') && path == unreadable) {
-      throw FirebaseException(plugin: 'cloud_firestore', code: 'unavailable');
-    }
-  }
-}
-
 void main() {
-  late _Server db;
+  late FakeServerDb db;
   late RosterRepository roster;
 
   setUp(() async {
-    db = _Server();
+    db = FakeServerDb();
     roster = RosterRepository(db);
     await CourseRepository(db).save(_a);
     await CourseRepository(db).save(_b);
@@ -417,6 +406,176 @@ void main() {
     expect(await roster.fetchPhoneCourse('u'), 'a');
   });
 
+  test('그사이 본인이 고른 글자는 다른 사람·이름 바꾸기·되돌리기가 안 덮음', () async {
+    await up('p', '김철수');
+    await up('q', '김철수');
+    final first = await roster.askLetters('a', ['p', 'q']);
+    final repo = NameLetterRepository(db);
+    final id = NameLetters.idOf('김철수');
+    await up('r', '김철수');
+    db.meanwhile = () => repo.pick('a', id, 'p', 'A');
+    expect((await roster.askLetters('a', ['p', 'q', 'r'])).asked, unorderedEquals(['q', 'r']));
+    expect((await repo.fetch('a', id)).picks['p'], 'A');
+    // 다른 사람(r)의 이름을 바꾸는 사이 q가 고름
+    final docs = await roster.fetchDocs('a');
+    db.meanwhile = () => repo.pick('a', id, 'q', 'B');
+    await roster.rename('a', docs, {docs.firstWhere((d) => d.uid == 'r'): '김철수C'});
+    expect((await repo.fetch('a', id)).picks, {'p': 'A', 'q': 'B', 'r': 'C'});
+    // 이미 고른 뒤에 되돌리면 고른 글자는 그대로 (남이 또 못 고르게 자리도 남음)
+    await roster.unaskLetters('a', first);
+    expect((await repo.fetch('a', id)).picks, {'p': 'A', 'q': 'B', 'r': 'C'});
+  });
+
+  test('남이 쓰는 글자를 고르면 LetterTaken (웹에서도 알아봐요)', () async {
+    await up('p', '김철수');
+    await up('q', '김철수');
+    await roster.askLetters('a', ['p', 'q']);
+    final repo = NameLetterRepository(db);
+    final id = NameLetters.idOf('김철수');
+    await repo.pick('a', id, 'p', 'A');
+    await expectLater(repo.pick('a', id, 'q', 'A'), throwsA(isA<LetterTaken>()));
+  });
+
+  test('고른 글자가 정해 준 이름보다 먼저, 바꾼 뒤에는 또 안 바꿈', () {
+    for (final (mine, given, picked, want) in [
+      ('김철수A', const StaffName('김철수', ['김철수A']), 'A', '김철수A'),
+      ('김철수', const StaffName('김철수', ['김철수A']), 'A', '김철수A'),
+      ('김철수B', const StaffName('김철수A', ['김철수', '김철수B']), 'B', '김철수B'),
+      ('김철수', const StaffName('김철수A', ['김철수', '김철수B']), 'B', '김철수B'),
+      ('철수', const StaffName('김철수', ['철수']), null, '김철수'),
+    ]) {
+      final name = nameStep(mine, given, picked).name ?? mine;
+      expect(name, want);
+      expect(nameStep(name, given, picked), (name: null, ask: false));
+    }
+    // 아직 안 골랐으면 정해 준 이름부터 받고 나서 물어요
+    expect(nameStep('철수', const StaffName('김철수', ['철수']), ''), (name: '김철수', ask: false));
+    expect(nameStep('김철수', const StaffName('김철수', ['철수']), ''), (name: null, ask: true));
+  });
+
+  group('이름이 정해지는 차례', () {
+    final id = NameLetters.idOf('김철수');
+    late String mine;
+    late Future<void> Function()? undo;
+
+    /// p의 앱을 켬: 할 일이 없을 때까지 이름을 바꾸고 서버에 올려요. 바꾼 횟수와 아직 물어볼지를 돌려줘요.
+    Future<({int changes, bool ask})> open() async {
+      for (var changes = 0; changes < 6; changes++) {
+        final given = StaffName.fromMap(await read('courses/a/fixes/p'));
+        final ask = (await read('courses/a/fixes/p'))?['ask'] as String?;
+        final doc = NameLetters.fromMap(needsPick(mine, given, ask) ? await read('courses/a/names/$ask') : null);
+        final step = nameStep(mine, given, doc.picks['p']);
+        if (step.name == null) {
+          await up('p', mine);
+          return (changes: changes, ask: step.ask);
+        }
+        mine = step.name!;
+      }
+      fail('이름이 끝없이 바뀜');
+    }
+
+    Future<bool> rename(String name) async {
+      final docs = await roster.fetchDocs('a');
+      final me = docs.firstWhere((d) => d.uid == 'p');
+      if (me.name == name || RenameProblem.of(_a, docs, {'p': name}) != null) return false;
+      final back = await roster.rename('a', docs, {me: name});
+      undo = () async => roster.rename('a', back.docs, back.names);
+      return true;
+    }
+
+    final ops = <String, Future<void> Function()>{
+      '켜기': () async => open(),
+      '고르기': () async {
+        if (!(await open()).ask) return;
+        final used = (await NameLetterRepository(db).fetch('a', id)).usedBy('p');
+        mine = '김철수${await NameLetterRepository(db).pick('a', id, 'p', freeLetter(used))}';
+        final picked = mine;
+        expect((await open()).changes, 0, reason: '고른 뒤에는 안 바뀜');
+        expect(mine, picked);
+      },
+      // 다른 김철수가 D가 돼서 글자 없는 김철수가 비어요
+      '남이 D': () async {
+        final letters = await read('courses/a/names/$id');
+        if (NameLetters.fromMap(letters).picks['q'] == '') await NameLetterRepository(db).pick('a', id, 'q', 'D');
+        await up('q', '김철수D');
+      },
+      '다른 사람': () async {
+        final ask = await roster.askLetters('a', ['p', 'q']);
+        undo = () => roster.unaskLetters('a', ask);
+      },
+      for (final n in ['김철수', '김철수A', '김철수B']) '$n로': () => rename(n),
+      '실행 취소': () async {
+        await undo?.call();
+        undo = null;
+      },
+      '기록 잇기': () async {
+        final docs = await roster.fetchDocs('a');
+        final old = docs.where((d) => d.uid == 'old');
+        if (old.isEmpty) return;
+        await roster.giveBack('a', docs.firstWhere((d) => d.uid == 'p'), [old.single]);
+        undo = null;
+      },
+    };
+
+    Future<void> run(List<String> order) async {
+      db = FakeServerDb();
+      roster = RosterRepository(db);
+      await CourseRepository(db).save(_a);
+      mine = '김철수';
+      undo = null;
+      await up('p', mine);
+      await up('q', '김철수');
+      await up('old', '김철수C');
+      for (final o in order) {
+        await ops[o]!();
+      }
+      final why = order.join(' → ');
+      final last = await open();
+      expect(last.changes, lessThanOrEqualTo(2), reason: why);
+      expect((await open()).changes, 0, reason: why);
+      final shown = (await doc('p')).name;
+      expect(shown, mine, reason: '$why: 출석부와 폰의 이름이 같음');
+      // 마지막에 양육국이 정한 이름은 그대로 (글자를 뺀 이름은 본인에게 다시 물을 수도)
+      if (order.last.endsWith('로') && RenameProblem.of(_a, await roster.fetchDocs('a'), {}) == null && !last.ask) {
+        final want = order.last.substring(0, order.last.length - 1);
+        final free = (await roster.fetchDocs('a')).every((d) => d.uid == 'p' || d.name != want);
+        if (free) expect(mine, want, reason: why);
+      }
+    }
+
+    test('직접 정하기 김철수A → 실행 취소 → 다른 사람 → A 고르기: 김철수A로 끝', () async {
+      await run(['김철수A로', '켜기', '실행 취소', '켜기', '다른 사람', '고르기']);
+      expect(mine, '김철수A');
+      await run(['김철수A로', '실행 취소', '다른 사람', '고르기']);
+      expect(mine, '김철수A');
+    });
+
+    test('김철수A를 김철수로 바꾸면 다시 물음 → A 고르기: 김철수A로 끝', () async {
+      await run(['다른 사람', '고르기', '남이 D', '김철수로']);
+      expect((await open()).ask, isTrue);
+      await run(['다른 사람', '고르기', '남이 D', '김철수로', '고르기']);
+      expect(mine, '김철수A');
+      await run(['김철수A로', '켜기', '남이 D', '김철수로', '켜기', '다른 사람', '고르기']);
+      expect(mine, '김철수A');
+    });
+
+    test('다른 사람을 되돌리면, 아직 못 받은 이름도 그대로 받음', () async {
+      await run(['김철수A로', '켜기', '남이 D', '김철수로', '다른 사람', '실행 취소']);
+      expect(mine, '김철수');
+    });
+
+    test('네 가지를 어떤 차례로 해도 이름이 두 번 안에 정해지고 출석부와 같음', () async {
+      Future<void> all(List<String> order) async {
+        if (order.length == 4) return run(order);
+        for (final o in ops.keys) {
+          await all([...order, o]);
+        }
+      }
+
+      await all([]);
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  });
+
   group('본인 폰', () {
     setUpAll(() async {
       TestWidgetsFlutterBinding.ensureInitialized();
@@ -435,9 +594,7 @@ void main() {
         ],
       );
       addTearDown(c.dispose);
-      c
-        ..listen(givenNameProvider, (_, _) {})
-        ..listen(letterQuestionProvider, (_, _) {});
+      c.listen(myNameTodoProvider, (_, _) {});
       await Future<void>.delayed(const Duration(milliseconds: 50));
       return c;
     }
@@ -451,10 +608,10 @@ void main() {
           if (m.uid != 'r') m,
       ];
       await roster.askLetters('a', uids(docs));
-      final q = (await phone('p', '김철수')).read(letterQuestionProvider).valueOrNull;
-      expect((q?.uid, q?.picked), ('p', ''));
+      final q = (await phone('p', '김철수')).read(myNameTodoProvider).valueOrNull?.ask;
+      expect(q?.uid, 'p');
       expect(q?.used, isEmpty);
-      expect((await phone('r', '박하늘')).read(letterQuestionProvider).valueOrNull, isNull);
+      expect((await phone('r', '박하늘')).read(myNameTodoProvider).valueOrNull?.ask, isNull);
     });
 
     test('양육국이 정한 이름을 받고, 바꾼 뒤에는 조용함', () async {
@@ -462,9 +619,10 @@ void main() {
       final docs = await roster.fetchDocs('a');
       await roster.rename('a', docs, {docs.single: '이순신A'});
       final c = await phone('p', '이순신');
-      expect(c.read(givenNameProvider), '이순신A');
+      expect(c.read(myNameTodoProvider).valueOrNull?.name, '이순신A');
       await c.read(myNameProvider.notifier).set('이순신A');
-      expect(c.read(givenNameProvider), isNull);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(c.read(myNameTodoProvider).valueOrNull, (name: null, ask: null));
     });
   });
 }

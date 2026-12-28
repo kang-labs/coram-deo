@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:coram_deo/app/theme.dart';
 import 'package:coram_deo/core/firebase_providers.dart';
 import 'package:coram_deo/core/local_storage.dart';
@@ -40,6 +42,22 @@ FakeFirestore _db(Course c) => FakeFirestore({
   'courses/${c.id}/leaders/old': {'name': '이순신', 'role': 'chief'},
   'courses/${c.id}/leaders/kim': {'name': '김철수', 'role': 'treasurer'},
 });
+
+/// 폰이 있는 반을 [phone]이 끝나야 알려 주는 저장소
+class _SlowMove extends Fake implements RosterRepository {
+  final phone = Completer<String?>();
+  int asked = 0;
+  String? movedFrom;
+
+  @override
+  Future<String?> fetchPhoneCourse(String uid) {
+    asked++;
+    return phone.future;
+  }
+
+  @override
+  Future<void> moveMember(Course from, Member m, Course to, {String? phoneCid}) async => movedFrom = phoneCid;
+}
 
 void main() {
   group('기록을 이어도 권한은 새 폰으로 안 넘어가요', () {
@@ -159,6 +177,67 @@ void main() {
     await tester.pumpAndSettle();
     expect(findKr('기록을 이었어요.'), findsOneWidget);
     expect(find.text('정하기'), findsNothing);
+  });
+
+  testWidgets('같은 사람: 그사이 예전 기록이 빠졌으면 인터넷 탓을 안 함', (tester) async {
+    final db = await pump(tester, _course(), const UsersScreen());
+    db.docs.remove('courses/jedae2/members/old');
+    await tester.tap(findKr('같은 사람'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: findKr('같은 사람')));
+    await tester.pumpAndSettle();
+    expect(findKr(ScreenOutdated.message), findsOneWidget);
+  });
+
+  testWidgets('반 옮기기: 폰이 있는 반을 찾는 동안 옮기는 중이라고 알리고, 또 시작하지 않음', (tester) async {
+    final course = _course(), member = _m('new', '이순신', 9);
+    final next = course.copyWith(id: 'next', name: '다음반');
+    final repo = _SlowMove();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          adminRosterRepositoryProvider.overrideWithValue(repo),
+          allCoursesProvider.overrideWith((ref) => Stream.value([course, next])),
+          semesterProvider.overrideWith((ref) => Stream.value(0)),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.of(AppThemeId.fallback),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showMemberSheet(context, course, member, [member], phoneKnown: false),
+                child: const Text('열기'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Future<void> tap(Finder f) async {
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    await tap(find.text('열기'));
+    await tap(findKr('반 옮기기'));
+    await tap(findKrContaining('다음반').last);
+    await tap(findKr('옮기기'));
+    expect(findKr('반을 옮기는 중이에요.'), findsOneWidget);
+    expect(repo.asked, 1);
+
+    await tap(find.text('열기'));
+    await tap(findKr('반 옮기기'));
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tap(find.text('확인'));
+    expect(repo.asked, 1);
+    Navigator.of(tester.element(findKr('반 옮기기'))).pop();
+    await tester.pumpAndSettle();
+
+    repo.phone.complete('here');
+    await tester.pumpAndSettle();
+    expect(repo.movedFrom, 'here');
+    expect(findKr('반을 옮기는 중이에요.'), findsNothing);
+    expect(find.textContaining('옮겼어요'), findsOneWidget);
   });
 
   testWidgets('가져와 주기: 창이 닫힌 뒤에도 알림의 정하기가 돼요, 8초 뒤 사라져요', (tester) async {

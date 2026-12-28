@@ -25,7 +25,6 @@ import '../../notice/data/push_service.dart';
 import '../../notice/logic/notice_providers.dart';
 import '../../notice/ui/notice_screens.dart';
 import '../../record/logic/record_providers.dart';
-import '../../roster/data/name_letters.dart';
 import '../../roster/logic/roster_providers.dart';
 import '../../settings/ui/settings_screen.dart';
 import '../../staff/logic/class_book.dart';
@@ -202,8 +201,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     if (mounted) await ref.read(selectedCourseIdProvider.notifier).clear();
   }
 
-  Future<void> _takeName(String? name) async {
-    if (name == null) return;
+  /// 앱을 한 번 켠 동안 이름을 저절로 바꾸는 횟수의 끝. 서버 값이 꼬여도 이름이 끝없이 바뀌지 않게요.
+  static const _maxNameChanges = 5;
+  int _nameChanges = 0;
+
+  Future<void> _takeName(String name) async {
+    if (_nameChanges >= _maxNameChanges) return;
+    _nameChanges++;
     await ref.read(myNameProvider.notifier).set(name);
     if (mounted) _tellName(name);
   }
@@ -214,13 +218,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   /// 이번에 앱을 켜고 이미 물었는지. 닫으면 다음에 앱을 켤 때 다시 물어요.
   bool _letterAsked = false;
 
-  Future<void> _askLetter(LetterQuestion? q) async {
-    if (q == null || !mounted) return;
-    if (q.picked.isNotEmpty) {
-      // 고른 뒤 이름을 저장하기 전에 앱이 꺼졌거나, 다른 글자로 적었을 때. 서버에 고른 글자가 맞아요.
-      if (splitLetter(q.name).letter != q.picked) await _takeName('${plainName(q.name)}${q.picked}');
-      return;
-    }
+  Future<void> _askLetter(LetterQuestion q) async {
     if (_letterAsked) return;
     _letterAsked = true;
     final name = await showLetterDialog(context, q);
@@ -281,11 +279,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ref.watch(memberSyncProvider);
     final manager = ref.watch(isManagerProvider);
     ref.watch(pushSyncProvider);
-    // 같은 이름: 양육국이 정해 준 이름을 받고, 물어볼 것이 있으면 물어요
-    ref.listen(givenNameProvider, (_, name) => _takeName(name));
+    // 같은 이름: 양육국이 정해 준 이름이나 내가 고른 글자를 받고, 물어볼 것이 있으면 물어요.
     // 다시 읽는 동안의 옛 값으로 두 번 알리지 않게, 다 읽은 뒤에만
-    ref.listen(letterQuestionProvider, (_, q) {
-      if (!q.isLoading) _askLetter(q.valueOrNull);
+    ref.listen(myNameTodoProvider, (_, todo) {
+      if (todo.isLoading) return;
+      if (todo.valueOrNull?.name case final name?) _takeName(name);
+      if (todo.valueOrNull?.ask case final q?) _askLetter(q);
     });
     final badges = {HomeTab.notice: ref.watch(unreadNoticesProvider), HomeTab.staff: ref.watch(staffTodoProvider)};
     final shown = [

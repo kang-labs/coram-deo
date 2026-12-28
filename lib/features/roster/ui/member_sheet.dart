@@ -57,6 +57,9 @@ String _day(DateTime? d) => d == null ? '모름' : '${d.year}.${pad2(d.month)}.$
 String memberDocLine(Member d) =>
     '마지막으로 올린 날 ${_day(d.updatedAt)}, ${d.record.isEmpty ? '기록 없음' : '${d.record.weekCount}주 기록'}';
 
+/// 지금 반을 옮기는 중인 폰들. 창이 먼저 닫혀서, 다시 열어 또 옮기지 않게 해요.
+final _movingProvider = Provider<Set<String>>((ref) => {});
+
 class _MemberSheet extends ConsumerWidget {
   const _MemberSheet({
     required this.course,
@@ -73,19 +76,27 @@ class _MemberSheet extends ConsumerWidget {
   final bool phoneKnown;
 
   /// 창을 닫고 서버 일을 한 뒤 알림. 끝나면 사용자 목록·출석부를 다시 읽어요.
-  /// 알림에 단추가 필요하면 [done] 대신 [onDone]으로 직접 띄워요.
+  /// 오래 걸릴 수 있으면 [doing]을 끝날 때까지 보여 줘요. 알림에 단추가 필요하면 [done] 대신 [onDone]으로 직접 띄워요.
   Future<void> _run(
     BuildContext context,
     WidgetRef ref,
     Future<void> Function() work,
     String done, {
     void Function(ScaffoldMessengerState, NavigatorState)? onDone,
+    String? doing,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
     final container = ProviderScope.containerOf(context);
     final navigator = Navigator.of(context)..pop();
+    if (doing != null) {
+      messenger.showSnackBar(SnackBar(content: KeepAllText(doing), duration: const Duration(minutes: 5)));
+    }
     try {
-      await work();
+      try {
+        await work();
+      } finally {
+        if (doing != null) messenger.hideCurrentSnackBar();
+      }
       onDone == null ? messenger.showSnackBar(SnackBar(content: Text(done))) : onDone(messenger, navigator);
     } on ScreenOutdated {
       messenger.showSnackBar(const SnackBar(content: KeepAllText(ScreenOutdated.message)));
@@ -128,7 +139,14 @@ class _MemberSheet extends ConsumerWidget {
     );
   }
 
+  static const _movingText = '반을 옮기는 중이에요.';
+
   Future<void> _move(BuildContext context, WidgetRef ref) async {
+    final moving = ref.read(_movingProvider);
+    if (moving.contains(member.uid)) {
+      await showInfoDialog(context, body: _movingText);
+      return;
+    }
     final to = await showAppSheet<Course>(
       context,
       scrollable: true,
@@ -151,13 +169,19 @@ class _MemberSheet extends ConsumerWidget {
     await _run(
       context,
       ref,
-      () async => repo.moveMember(
-        course,
-        member,
-        to,
-        phoneCid: phoneKnown ? phoneCid : await repo.fetchPhoneCourse(member.uid).timeout(const Duration(seconds: 15)),
-      ),
+      () async {
+        moving.add(member.uid);
+        try {
+          final phone = phoneKnown
+              ? phoneCid
+              : await repo.fetchPhoneCourse(member.uid).timeout(const Duration(seconds: 15));
+          await repo.moveMember(course, member, to, phoneCid: phone);
+        } finally {
+          moving.remove(member.uid);
+        }
+      },
       '${member.name} 님을 ${to.name}(으)로 옮겼어요.',
+      doing: _movingText,
     );
   }
 
