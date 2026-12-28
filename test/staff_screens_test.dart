@@ -269,7 +269,7 @@ void main() {
     expect(t.items.firstWhere((i) => i.id == 'attend').parts.first.minus, {'x': 10, 'late': 2});
   });
 
-  testWidgets('공지: 목록에서 누르면 가운데 팝업, 지우기는 양육국장과 관리자만', (tester) async {
+  testWidgets('공지: 목록에서 누르면 가운데 팝업, 공지 취소는 양육국장과 관리자만', (tester) async {
     final notice = Notice(
       id: 'n',
       title: '이번 주 교재',
@@ -286,7 +286,7 @@ void main() {
         width: 320,
         overrides: [
           homeTabProvider.overrideWith((ref) => HomeTab.notice),
-          // 국원도 양육국이지만 지우기는 안 보여요
+          // 국원도 양육국이지만 공지 취소는 안 보여요
           isManagerProvider.overrideWithValue(true),
           isDirectorProvider.overrideWithValue(director),
           noticesProvider.overrideWithValue(AsyncData([notice])),
@@ -297,7 +297,19 @@ void main() {
       await tester.tap(find.text('이번 주 교재'));
       await tester.pumpAndSettle();
       expect(find.text('양육국 공지'), findsOneWidget);
-      expect(find.text('지우기'), director ? findsOneWidget : findsNothing);
+      expect(find.text('공지 취소'), director ? findsOneWidget : findsNothing);
+      if (director) {
+        // 한 번 더 묻고, 그대로 두기를 누르면 남아 있어요
+        await tester.tap(find.text('공지 취소'));
+        await tester.pumpAndSettle();
+        expect(find.text('공지를 취소할까요?'), findsOneWidget);
+        expect(find.text('취소'), findsNothing);
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.text('그대로 두기'));
+        await tester.pumpAndSettle();
+        expect(find.text('이번 주 교재'), findsOneWidget);
+        continue;
+      }
       await tester.tap(find.text('확인'));
       await tester.pumpAndSettle();
       expect(find.text('양육국 공지'), findsNothing);

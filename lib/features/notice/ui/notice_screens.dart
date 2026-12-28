@@ -34,7 +34,7 @@ String noticeTarget(Notice n, List<Course> courses) {
 String noticeDay(Notice n) => n.at == null ? '올리는 중' : monthDay(n.at!);
 
 /// 공지 한 장을 가운데 팝업으로. [preview]면 보내기 전 미리보기로, '보내기'를 눌렀을 때 true.
-/// [onDelete]가 있으면(양육국장·관리자) 지우기 단추도 보여요.
+/// [onDelete]가 있으면(양육국장·관리자) 공지 취소 단추도 보여요 (모두에게서 지워져요).
 Future<bool> showNoticeDialog(
   BuildContext context,
   Notice n,
@@ -75,7 +75,7 @@ Future<bool> showNoticeDialog(
                 Navigator.pop(dialog);
                 onDelete();
               },
-              child: const Text('지우기'),
+              child: const Text('공지 취소'),
             ),
           if (preview) TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('취소')),
           FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(preview ? '보내기' : '확인')),
@@ -145,12 +145,14 @@ class _NoticesTabState extends ConsumerState<NoticesTab> {
   Future<void> _delete(Notice n) async {
     final ok = await showConfirmDialog(
       context,
-      title: '공지를 지울까요?',
+      title: '공지를 취소할까요?',
       body: '모든 사람의 공지 탭에서 사라져요. 이미 간 폰 알림은 남아요.',
-      ok: '지우기',
+      ok: '공지 취소',
+      // '취소'라고 쓰면 '공지 취소'와 헷갈려요
+      cancel: '그대로 두기',
     );
     if (!ok || !mounted) return;
-    await saveWithNotice(context, ref.read(noticeRepositoryProvider).remove(n.id), '공지를 지웠어요.');
+    await saveWithNotice(context, ref.read(noticeRepositoryProvider).remove(n.id), '공지를 취소했어요.');
   }
 
   @override
