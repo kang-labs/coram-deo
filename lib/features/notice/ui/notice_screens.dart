@@ -146,7 +146,7 @@ class _NoticesTabState extends ConsumerState<NoticesTab> {
     final ok = await showConfirmDialog(
       context,
       title: '공지를 취소할까요?',
-      body: '폰 알림은 이미 갔지만,\n공지는 모두에게서 사라져요.',
+      body: '알림은 이미 갔지만,\n공지는 모두에게서 사라져요.',
       ok: '공지 취소',
       // '취소'라고 쓰면 '공지 취소'와 헷갈려요
       cancel: '그대로 두기',
