@@ -183,6 +183,9 @@ async function feedback(env, token, { id }) {
 /** 이름 비교용: 앱의 normalizeName과 같게 */
 const bare = (name) => String(name).replace(/[\t\n\f\r ]+/g, '').toUpperCase();
 
+/** 폰이 올린 이름을 보여 줄 이름으로: 양육국이 정해 준 이름이 있으면 그 이름. 앱의 StaffName.of와 같게. */
+const nameOf = (m, fix) => (fix?.name && fix.nameFrom?.some((f) => bare(f) === bare(m.name)) ? fix.name : m.name);
+
 /** 그 주 출석을 안 적은 사람들의 uid. 앱의 unregistered와 같은 규칙이에요. [today]는 한국 날짜 'yyyy-MM-dd'. */
 export function unregistered(course, members, fixes, week, today) {
   const w = course.weeks?.[week - 1];
@@ -196,8 +199,9 @@ export function unregistered(course, members, fixes, week, today) {
   // 같은 이름은 마지막에 올린 폰만
   const latest = new Map();
   for (const [uid, m] of members) {
-    const old = latest.get(bare(m.name));
-    if (!old || (Date.parse(m.updatedAt) || 0) > (Date.parse(old.m.updatedAt) || 0)) latest.set(bare(m.name), { uid, m });
+    const name = bare(nameOf(m, fixes.get(uid)));
+    const old = latest.get(name);
+    if (!old || (Date.parse(m.updatedAt) || 0) > (Date.parse(old.m.updatedAt) || 0)) latest.set(name, { uid, m });
   }
   const at = (map) => map?.[week]?.[part.item]?.[part.id];
   return [...latest.values()]
@@ -210,21 +214,30 @@ export function unregistered(course, members, fixes, week, today) {
     .map(({ uid }) => uid);
 }
 
+/** 양육국이 확인한 폰들. 명단이 없거나 못 읽으면 null(모두 확인된 것). */
+async function confirmed(token) {
+  const r = await firestore(token, '/roll/ok');
+  return r.ok ? (fields(await r.json()).uids ?? null) : null;
+}
+
 /** 등록 알림: 반장·총무와 양육국만(반 사람 목록을 읽을 수 있는 사람). 같은 주는 1시간에 한 번(규칙이 막아요). */
 async function remind(env, token, { course: cid, week }) {
   if (!isId(cid) || !Number.isInteger(week) || week < 1 || week > 60) throw new Fail(400, '반이나 주차');
-  const [course, members, fixes] = await Promise.all([
+  const [course, everyone, fixes, roll] = await Promise.all([
     readDoc(token, `/courses/${cid}`),
     readAll(token, `/courses/${cid}/members`),
     readAll(token, `/courses/${cid}/fixes`),
+    confirmed(token),
   ]);
+  // 확인 전인 사람은 출석부에 없으니 알림도 안 보내요. 같은 이름을 합치기 전에 빼요.
+  const members = roll ? everyone.filter(([uid]) => uid in roll) : everyone;
   const me = uidOf(token);
   const today = new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10);
   const to = unregistered(course, members, new Map(fixes), week, today).filter((uid) => uid !== me && isId(uid));
   if (!to.length) throw new Fail(409, '보낼 사람이 없어요');
 
   const staff = await firestore(token, `/staff/${me}`);
-  const by = members.find(([uid]) => uid === me)?.[1].name ?? (staff.ok ? fields(await staff.json()).name : '관리자');
+  const by = everyone.find(([uid]) => uid === me)?.[1].name ?? (staff.ok ? fields(await staff.json()).name : '관리자');
   // 기록을 남긴 뒤 보내요. 거꾸로 하면 여러 번 눌러 알림이 여러 번 갈 수 있어요.
   await accessToken(env);
   const saved = await firestore(token, ':commit', {

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/firebase_providers.dart';
 import '../../admin/logic/admin_providers.dart';
 import '../../feedback/logic/feedback_providers.dart';
+import '../../newcomer/logic/newcomer_providers.dart';
 import '../../record/logic/record_providers.dart';
 import '../data/staff_repository.dart';
 
@@ -34,10 +35,12 @@ final staffRequestsProvider = StreamProvider.autoDispose<List<StaffEntry>>(
   (ref) => ref.watch(isDirectorProvider) ? ref.watch(staffRepositoryProvider).watchRequests() : Stream.value(const []),
 );
 
-/// 양육국 탭에 띄울 숫자: 등록을 기다리는 사람(국장), 새 피드백(관리자)
+/// 양육국 탭에 띄울 숫자: 등록을 기다리는 사람(국장), 새 피드백(관리자), 새로 들어온 사람
 final staffTodoProvider = Provider<int>((ref) {
   if (!ref.watch(isManagerProvider)) return 0;
-  return (ref.watch(staffRequestsProvider).valueOrNull?.length ?? 0) + ref.watch(newFeedbackProvider);
+  final requests = ref.watch(staffRequestsProvider).valueOrNull?.length ?? 0;
+  final int feedback = ref.watch(newFeedbackProvider), newcomers = ref.watch(newcomerCountProvider);
+  return requests + feedback + newcomers;
 });
 
 /// 로그인했는데 아직 양육국이 아니면 '기다리는 사람'으로 올려요 (로그인 화면이 watch 해요)

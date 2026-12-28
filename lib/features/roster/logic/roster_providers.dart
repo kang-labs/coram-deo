@@ -12,6 +12,7 @@ import '../../course/logic/course_providers.dart';
 import '../../record/data/course_record.dart';
 import '../../record/data/fixes.dart';
 import '../../record/logic/record_providers.dart';
+import '../../newcomer/logic/roll_providers.dart';
 import '../data/roster_repository.dart';
 
 bool get _firebaseReady => firebaseReady;
@@ -69,14 +70,14 @@ final memberSyncProvider = Provider<void>((ref) {
   ref.onDispose(timer.cancel);
 });
 
-final _serverFixesProvider = StreamProvider<Fixes?>((ref) async* {
+final _serverFixesProvider = StreamProvider<StaffFixes?>((ref) async* {
   final cid = ref.watch(selectedCourseIdProvider);
   final store = ref.watch(localStoreProvider);
   final repo = ref.watch(rosterRepositoryProvider);
   final uid = await ref.watch(memberUidProvider.future);
   if (cid == null || uid == null) return;
   await for (final fixes in repo.watchMyFixes(cid, uid)) {
-    if (fixes != null) await store.saveFixes(cid, fixes);
+    if (fixes != null) await store.saveFixes(cid, fixes.cells);
     yield fixes;
   }
 });
@@ -87,8 +88,19 @@ final myFixesProvider = Provider<Fixes>((ref) {
   if (cid == null) return Fixes.empty;
   final server = firebaseReady ? ref.watch(_serverFixesProvider) : null;
   // 반을 막 바꿔 새로 읽는 중이면 이전 반 값이 남아 있을 수 있어서 폰에 보관한 것을 써요
-  final fresh = server == null || server.isLoading ? null : server.valueOrNull;
+  final fresh = server == null || server.isLoading ? null : server.valueOrNull?.cells;
   return fresh ?? ref.watch(localStoreProvider).fixes(cid);
+});
+
+/// 양육국이 정해 줘서 내 이름을 바꿔야 하면 새 이름, 아니면 null. HomeShell이 듣고 폰의 이름을 바꿔요.
+final givenNameProvider = Provider<String?>((ref) {
+  if (!firebaseReady) return null;
+  final server = ref.watch(_serverFixesProvider);
+  // 반을 막 바꿨으면 이전 반 값이 남아 있을 수 있어요
+  final given = server.isLoading ? null : server.valueOrNull?.name;
+  final mine = ref.watch(myNameProvider);
+  final name = given?.of(mine) ?? mine;
+  return mine.isEmpty || name == mine ? null : name;
 });
 
 /// 화면에 보여 줄 내 기록: 내가 체크한 값 위에 양육국이 고친 칸을 겹친 것
@@ -295,8 +307,9 @@ final adminClassMembersProvider = StreamProvider.autoDispose.family<List<Member>
 final adminUsersProvider = FutureProvider.autoDispose<List<UserEntry>>((ref) async {
   final courses = await ref.watch(allCoursesProvider.future);
   final repo = ref.watch(adminRosterRepositoryProvider);
-  final (members, moves) = await (
-    Future.wait([for (final c in courses) repo.fetchMembers(c.id)]),
+  final roll = await ref.watch(rollProvider.future);
+  final (docs, moves) = await (
+    Future.wait([for (final c in courses) repo.fetchDocs(c.id)]),
     Future.wait([for (final c in courses) repo.fetchMoves(c.id)]),
   ).wait;
   final phoneCid = {
@@ -305,7 +318,7 @@ final adminUsersProvider = FutureProvider.autoDispose<List<UserEntry>>((ref) asy
   };
   return sortUsers([
     for (var i = 0; i < courses.length; i++)
-      for (final m in members[i]) (course: courses[i], member: m, phoneCid: phoneCid[m.uid]),
+      for (final m in splitByRoll(docs[i], roll).members) (course: courses[i], member: m, phoneCid: phoneCid[m.uid]),
   ]);
 });
 

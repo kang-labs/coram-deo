@@ -45,8 +45,11 @@ class _Server {
 
   Future<bool> has(String cid, String sub, String id) async => (await doc(cid, sub, id).get()).exists;
 
+  /// 출석부에 보이는 사람들
+  Future<List<Member>> members(String cid) => roster.watchMembers(cid).first;
+
   Future<Member?> member(String cid, String uid) async {
-    for (final m in await roster.fetchMembers(cid)) {
+    for (final m in await members(cid)) {
       if (m.uid == uid) return m;
     }
     return null;
@@ -134,13 +137,13 @@ void main() {
     expect((await s.course('b')).chiefUid, 'z');
   });
 
-  test('출석부에서 지우기: 같은 이름 문서와 고친 칸, 총점까지, 다른 사람은 그대로', () async {
+  test('출석부에서 지우기: 그 폰의 문서와 고친 칸, 총점만. 이름이 같은 다른 폰은 그대로', () async {
     await s.put('a', 'u1', '이순신', _attend({1: 'o'}), old);
     await s.put('a', 'u2', '이 순신', _attend({1: 'o'}), recent);
     await s.put('a', 'z', '정약용', _attend({1: 'o'}), recent);
     await s.doc('a', 'scores', 'u1').set({'weeks': <String, dynamic>{}});
-    expect(await s.roster.removeMembersNamed('a', '이순신'), 2);
-    expect([for (final m in await s.roster.fetchMembers('a')) m.uid], ['z']);
+    await s.roster.removeMember('a', (await s.member('a', 'u2'))!.older.single);
+    expect([for (final m in await s.members('a')) m.uid], ['u2', 'z']);
     expect(await s.has('a', 'scores', 'u1'), isFalse);
   });
 
@@ -167,7 +170,7 @@ void main() {
       });
     }
     await s.roster.deleteStale(['a'], cutoff);
-    expect([for (final m in await s.roster.fetchMembers('a')) m.uid], ['stay']);
+    expect([for (final m in await s.members('a')) m.uid], ['stay']);
     for (final sub in ['fixes', 'scores']) {
       expect(await s.has('a', sub, 'left'), isFalse, reason: sub);
       expect(await s.has('a', sub, 'stay'), isTrue, reason: sub);
@@ -312,7 +315,8 @@ void main() {
 
     testWidgets('관리자가 옮긴 폰: 새 반을 고르고 기록을 들고 가고 상자를 비움', (tester) async {
       await s.put('a', 'u', '이순신', _attend({1: 'o'}), old);
-      await s.roster.moveMember(_a, (await s.member('a', 'u'))!, _b);
+      final m = await tester.runAsync(() => s.member('a', 'u'));
+      await s.roster.moveMember(_a, m!, _b);
       final c = await phone({
         'courseId': 'a',
         'rec.a': _attend({1: 'o', 2: 'x'}).toJson(),

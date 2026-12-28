@@ -7,9 +7,11 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/device_kind.dart';
 import '../../../core/models/course.dart';
+import '../../newcomer/data/roll_repository.dart';
 import '../../record/data/course_record.dart';
 import '../../record/data/fixes.dart';
 import '../../score/data/score_repository.dart';
+import 'staff_name.dart';
 
 /// 반 사람 한 명의 출석부 (서버 `courses/{반}/members/{익명 uid}`)
 @immutable
@@ -22,10 +24,20 @@ class Member {
     this.device,
     this.older = const [],
     this.fixes = Fixes.empty,
-  });
+    this.staffName,
+    String? rawName,
+  }) : rawName = rawName ?? name;
 
   final String uid;
+
+  /// 보여 줄 이름 (양육국이 정해 줬으면 그 이름)
   final String name;
+
+  /// 폰이 올린 이름 그대로
+  final String rawName;
+
+  /// 양육국이 정해 준 이름
+  final StaffName? staffName;
 
   /// 서버 원본. 화면·점수·엑셀은 [shown]을 봐요(옛 버전 앱이 다시 올렸을 때도 고친 값이 보이게).
   final CourseRecord record;
@@ -46,23 +58,80 @@ class Member {
   /// 같은 이름으로 남은 예전 문서들 (최근 것 먼저). 앱을 다시 깔았거나 동명이인일 때 생겨요.
   final List<Member> older;
 
-  Member withOlder(List<Member> older) =>
-      Member(uid: uid, name: name, record: record, updatedAt: updatedAt, device: device, older: older, fixes: fixes);
+  Member withOlder(List<Member> older) => Member(
+    uid: uid,
+    name: name,
+    record: record,
+    updatedAt: updatedAt,
+    device: device,
+    older: older,
+    fixes: fixes,
+    staffName: staffName,
+    rawName: rawName,
+  );
 
   /// 서버 문서 하나. 모양이 다르면 null(건너뜀).
-  static Member? fromDoc(String uid, Map<String, dynamic> m, [Fixes fixes = Fixes.empty]) {
+  static Member? fromDoc(String uid, Map<String, dynamic> m, [StaffFixes fixed = noFixes]) {
     final name = m['name'];
     if (name is! String || name.trim().isEmpty) return null;
     final u = m['updatedAt'];
     return Member(
       uid: uid,
-      name: name.trim(),
+      name: fixed.name?.of(name.trim()) ?? name.trim(),
+      rawName: name.trim(),
+      staffName: fixed.name,
       record: m['record'] is Map ? CourseRecord.fromJson(jsonEncode(m['record'])) : CourseRecord.empty,
       updatedAt: u is Timestamp ? u.toDate() : null,
       // 끄면 예전 앱이 올려 둔 값도 안 보여 주고, 반을 옮길 때 새 사본에 안 넣어요
       device: collectDeviceKind ? DeviceKind.fromCode(m['device']) : null,
-      fixes: fixes,
+      fixes: fixed.cells,
     );
+  }
+}
+
+/// `fixes/{uid}` 문서 하나: 양육국이 고친 칸과 정해 준 이름
+typedef StaffFixes = ({Fixes cells, StaffName? name});
+
+const StaffFixes noFixes = (cells: Fixes.empty, name: null);
+
+StaffFixes _staffFixes(Map<String, dynamic>? m) => (cells: Fixes.fromMap(m?['cells']), name: StaffName.fromMap(m));
+
+/// 반 문서들을 출석부에 넣을 사람(확인됨)과 새로 들어온 사람(확인 전)으로 나눠요. [roll]이 null이면 모두 확인된 것.
+/// 꼭 같은 이름을 합치기 전에 나눠요: 모르는 사람이 같은 이름으로 들어와도 원래 사람을 가리지 않게.
+/// 새로 들어온 사람은 합치지 않고 폰마다 하나씩이에요.
+({List<Member> members, List<Member> newcomers}) splitByRoll(Iterable<Member> docs, Set<String>? roll) {
+  bool ok(Member m) => roll == null || roll.contains(m.uid);
+  return (
+    members: latestByName(docs.where(ok)),
+    newcomers: [
+      for (final m in docs)
+        if (!ok(m)) m,
+    ]..sort((a, b) => a.name.compareTo(b.name)),
+  );
+}
+
+/// 이름을 못 바꾸는 까닭
+enum RenameProblem {
+  length('이름을 1~20자로 적어 주세요.'),
+  taken('이 반에 이미 있는 이름이에요.'),
+  leader('반장·총무를 먼저 다시 정해 주세요.');
+
+  const RenameProblem(this.message);
+
+  final String message;
+
+  /// [names] = uid마다 새 이름(둘을 서로 바꿀 때는 둘 다), [docs] = 그 반 문서 전부(확인 전인 사람까지). 바꿔도 되면 null.
+  static RenameProblem? of(Course course, List<Member> docs, Map<String, String> names) {
+    if (names.values.any((n) => n.trim().isEmpty || n.trim().length > StaffName.maxLength)) return length;
+    final used = {
+      for (final d in docs)
+        if (!names.containsKey(d.uid)) normalizeName(d.name),
+    };
+    if (!names.values.map(normalizeName).every(used.add)) return taken;
+    // 이름으로 반장을 정하던 예전 반은 이름을 바꾸면 역할이 풀려요
+    final byName = course.chiefUid.isEmpty && course.treasurerUid.isEmpty && course.staff.isEmpty;
+    if (byName && docs.any((d) => names.containsKey(d.uid) && course.leaderRole('', d.name) != null)) return leader;
+    return null;
   }
 }
 
@@ -135,6 +204,7 @@ class RosterRepository {
   RosterRepository(this._db);
 
   final FirebaseFirestore _db;
+  late final _roll = RollRepository(_db);
 
   DocumentReference<Map<String, dynamic>> _course(String cid) => _db.collection('courses').doc(cid);
 
@@ -195,27 +265,37 @@ class RosterRepository {
 
   CollectionReference<Map<String, dynamic>> _fixes(String cid) => _course(cid).collection('fixes');
 
-  static Map<String, Fixes> _fixesOf(QuerySnapshot<Map<String, dynamic>> s) => {
-    for (final d in s.docs) d.id: Fixes.fromMap(d.data()['cells']),
+  static Map<String, StaffFixes> _fixesOf(QuerySnapshot<Map<String, dynamic>> s) => {
+    for (final d in s.docs) d.id: _staffFixes(d.data()),
   };
 
-  static List<Member> _membersOf(QuerySnapshot<Map<String, dynamic>> s, Map<String, Fixes> fixes) =>
-      latestByName([for (final d in s.docs) ?Member.fromDoc(d.id, d.data(), fixes[d.id] ?? Fixes.empty)]);
+  static List<Member> _docsOf(QuerySnapshot<Map<String, dynamic>> s, Map<String, StaffFixes> fixes) => [
+    for (final d in s.docs) ?Member.fromDoc(d.id, d.data(), fixes[d.id] ?? noFixes),
+  ];
 
-  /// 반 사람 전부 + 양육국이 고친 칸 (반장·총무·양육국·관리자만 읽을 수 있어요).
+  /// 확인된 반 사람 전부 + 양육국이 고친 칸 (반장·총무·양육국·관리자만 읽을 수 있어요).
   /// 고친 칸을 못 읽어도(서버 규칙을 아직 안 올렸을 때) 출석부는 보여요.
   Stream<List<Member>> watchMembers(String cid) {
     QuerySnapshot<Map<String, dynamic>>? members;
-    Map<String, Fixes>? fixes;
+    Map<String, StaffFixes>? fixes;
+    ({Set<String>? uids})? roll;
     final subs = <StreamSubscription<void>>[];
     late final StreamController<List<Member>> out;
     void emit() {
-      if (members != null && fixes != null) out.add(_membersOf(members!, fixes!));
+      if (members != null && fixes != null && roll != null) {
+        out.add(splitByRoll(_docsOf(members!, fixes!), roll!.uids).members);
+      }
     }
 
     out = StreamController(
       onListen: () {
         subs
+          ..add(
+            _roll.watch().listen((uids) {
+              roll = (uids: uids);
+              emit();
+            }),
+          )
           ..add(
             _course(cid).collection('members').snapshots().listen((s) {
               members = s;
@@ -241,12 +321,9 @@ class RosterRepository {
     return out.stream;
   }
 
-  /// 내 기록에서 양육국이 고친 칸. 서버에서 확인하지 못한 '없음'은 null(폰에 보관한 것을 그대로 써요).
-  Stream<Fixes?> watchMyFixes(String cid, String uid) =>
-      _fixes(cid)
-          .doc(uid)
-          .snapshots()
-          .map((d) => !d.exists && d.metadata.isFromCache ? null : Fixes.fromMap(d.data()?['cells']));
+  /// 내 기록에서 양육국이 고친 칸과 정해 준 이름. 서버에서 확인하지 못한 '없음'은 null(폰에 보관한 것을 그대로 써요).
+  Stream<StaffFixes?> watchMyFixes(String cid, String uid) =>
+      _fixes(cid).doc(uid).snapshots().map((d) => !d.exists && d.metadata.isFromCache ? null : _staffFixes(d.data()));
 
   /// 양육국: 한 칸 고치기. 원본을 바꾸고 누가 언제 무엇을 고쳤는지 남겨요. [value]가 비면 비움으로 고쳐요.
   Future<void> setFix(String cid, Member m, CellRef cell, Object? value, String by) {
@@ -306,12 +383,19 @@ class RosterRepository {
         Future.wait([for (final s in sources) scores(s.cid).doc(s.uid).get(server)]),
       ).wait;
       var fixes = Fixes.empty;
+      StaffName? name;
       for (final d in fixDocs) {
-        fixes = fixes.fillFrom(Fixes.fromMap(d.data()?['cells']));
+        final f = _staffFixes(d.data());
+        fixes = fixes.fillFrom(f.cells);
+        name ??= f.name;
       }
       if (course != null) fixes = fixes.onlyFor(course);
-      if (!fixes.isEmpty) {
-        batch.set(_fixes(to.cid).doc(to.uid), {'cells': fixes.toMap(), 'updatedAt': FieldValue.serverTimestamp()});
+      if (!fixes.isEmpty || name != null) {
+        batch.set(_fixes(to.cid).doc(to.uid), {
+          'cells': fixes.toMap(),
+          ...?name?.toMap(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
       }
       final weeks = ScoreRepository.mergeWeeks([for (final d in scoreDocs) d.data()?['weeks']]);
       if (weeks.isNotEmpty) batch.set(scores(to.cid).doc(to.uid), {'weeks': weeks});
@@ -338,38 +422,107 @@ class RosterRepository {
 
   // ── 관리자 ──
 
-  /// 출석부에서 사람 지우기. 이 이름(띄어쓰기·대소문자 무시)으로 올라온 문서를 모두 지워요.
-  /// 앱을 다시 깔아 생긴 옛 문서도 같이 지워야 옛 기록이 대신 나타나지 않아요. 반장·총무 인정도 같이 풀어요.
-  /// 오프라인 캐시에 없는 문서를 놓치지 않게 서버에서 읽어요. 지운 문서 수를 돌려줘요.
-  Future<int> removeMembersNamed(String cid, String name) async {
-    final key = normalizeName(name);
-    final docs = await _course(cid).collection('members').get(const GetOptions(source: Source.server));
-    final batch = _db.batch();
-    final gone = <String>{};
-    for (final d in docs.docs) {
-      final v = d.data()['name'];
-      if (v is! String || normalizeName(v) != key) continue;
-      batch.delete(d.reference);
-      batch.delete(_course(cid).collection('leaders').doc(d.id));
-      gone.add(d.id);
-    }
-    if (gone.isEmpty) return 0;
-    await _clearLeaders(batch, cid, {for (final uid in gone) uid: ''});
-    await _passFixes(batch, cid, gone);
+  /// 출석부에서 [m]의 폰만 빼요. 이름이 같은 다른 폰은 건드리지 않아요(동명이인일 수 있어요).
+  /// 확인도 풀어서, 그 폰이 다시 올리면 새로 들어온 사람으로 보여요.
+  Future<void> removeMember(String cid, Member m) async {
+    final rollOn = await _roll.isOn();
+    final batch = _db.batch()
+      ..delete(_course(cid).collection('members').doc(m.uid))
+      ..delete(_course(cid).collection('leaders').doc(m.uid));
+    await _clearLeaders(batch, cid, {m.uid: ''});
+    await _passFixes(batch, cid, [m.uid]);
+    if (rollOn) _roll.removeFrom(batch, [m.uid]);
     await batch.commit();
-    return gone.length;
   }
 
-  /// 관리자: 반 사람 전부를 한 번 읽어요(사용자 관리). 같은 이름은 [Member.older]에.
-  Future<List<Member>> fetchMembers(String cid) async {
+  /// 새로 들어온 사람 [m] 내보내기: [cid] 반에서 빼고, 이 폰이 어느 반에도 다시 못 올리게 해요.
+  /// 되돌릴 수 있게 사본을 남겨요. 그 사람 폰의 기록은 그대로예요.
+  Future<void> expel(String cid, Member m, String by) async {
+    final batch = _db.batch()
+      ..set(_roll.outDoc(m.uid), {
+        'name': m.rawName,
+        'course': cid,
+        'record': jsonDecode(m.record.toJson()),
+        'by': by,
+        'at': FieldValue.serverTimestamp(),
+      })
+      ..delete(_course(cid).collection('members').doc(m.uid))
+      ..delete(_course(cid).collection('leaders').doc(m.uid));
+    await _clearLeaders(batch, cid, {m.uid: ''});
+    await batch.commit();
+  }
+
+  /// 내보내기 되돌리기: 다시 올릴 수 있게 하고, 새로 들어온 사람으로 돌려놔요.
+  /// 반이 없어졌거나 그사이 다시 올렸으면 막은 것만 풀어요.
+  Future<void> readmit(String uid) async {
+    const server = GetOptions(source: Source.server);
+    final out = (await _roll.outDoc(uid).get(server)).data();
+    if (out == null) return;
+    final batch = _db.batch()..delete(_roll.outDoc(uid));
+    final cid = out['course'], name = out['name'];
+    if (cid is String && cid.isNotEmpty && name is String && name.isNotEmpty) {
+      final member = _course(cid).collection('members').doc(uid);
+      final (course, there) = await (_course(cid).get(server), member.get(server)).wait;
+      if (course.exists && !there.exists) {
+        batch.set(member, {
+          'name': name,
+          'record': out['record'] is Map ? out['record'] : const <String, dynamic>{},
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+    }
+    await batch.commit();
+  }
+
+  /// 양육국: 이름 정해 주기 ([names] = 사람마다 새 이름)와 [confirm]한 폰 확인을 한 번에.
+  /// 정한 이름은 fixes에 둬서 옛 앱이 옛 이름을 다시 올려도 남아요. 옛 앱에도 바로 보이게 members에도 써요.
+  /// 부르기 전에 [RenameProblem.of]로 확인해요.
+  Future<void> rename(String cid, Map<Member, String> names, {Iterable<String> confirm = const []}) async {
+    final rollOn = confirm.isNotEmpty && await _roll.isOn();
+    final batch = _db.batch();
+    final changed = <String, String>{};
+    for (final MapEntry(key: m, value: typed) in names.entries) {
+      final name = typed.trim();
+      if (name == m.name) continue;
+      changed[m.uid] = name;
+      batch
+        // cells는 안 보내요: 빈 값을 보내면 고친 칸이 지워져요
+        ..set(_fixes(cid).doc(m.uid), {
+          ...StaffName.next(name, m.rawName, m.staffName).toMap(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        }, SetOptions(merge: true))
+        ..update(_course(cid).collection('members').doc(m.uid), {'name': name});
+    }
+    if (changed.isNotEmpty) await _renameLeaders(batch, cid, changed);
+    if (rollOn) _roll.addTo(batch, confirm);
+    await batch.commit();
+  }
+
+  /// 반 문서에 적힌 반장·총무·양육국 이름도 맞춰요 (권한은 uid라 그대로)
+  Future<void> _renameLeaders(WriteBatch batch, String cid, Map<String, String> names) async {
+    final data = (await _course(cid).get(const GetOptions(source: Source.server))).data();
+    if (data == null) return;
+    final c = Course.fromMap(cid, data);
+    if (![c.chiefUid, c.treasurerUid, for (final s in c.staff) s.uid].any(names.containsKey)) return;
+    StaffRef ref(String uid, String name) => StaffRef(uid: uid, name: names[uid] ?? name);
+    batch.update(_course(cid), {
+      'leaders': _leadersMap(ref(c.chiefUid, c.chief), ref(c.treasurerUid, c.treasurer), [
+        for (final s in c.staff) ref(s.uid, s.name),
+      ]),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// 양육국: 반 문서 전부를 한 번 읽어요. 확인 전인 사람도 있고 같은 이름도 안 합쳤어요([splitByRoll]로 나눠요).
+  Future<List<Member>> fetchDocs(String cid) async {
     final (members, fixes) = await (
       _course(cid).collection('members').get(),
       _fixes(cid).get().then(_fixesOf).catchError((Object e) {
         debugPrint('고친 칸을 못 읽었어요: $e');
-        return const <String, Fixes>{};
+        return const <String, StaffFixes>{};
       }),
     ).wait;
-    return _membersOf(members, fixes);
+    return _docsOf(members, fixes);
   }
 
   /// 관리자: [from] 문서들의 기록을 같은 반 [to]의 폰에 가져와 줘요. 그 폰이 다음에 앱을 열면 빈 칸만 채워요.
@@ -377,8 +530,10 @@ class RosterRepository {
   /// 한 번에(batch) 상자를 채우고, [from] 문서와 그 반장·총무 인정을 출석부에서 지워요(같은 사람이 두 줄로 나오지 않게).
   /// 기록만 옮겨요. 반장·총무였어도 새 폰에는 권한을 주지 않아요: 이름만 같은 다른 사람이 권한을 받는 일을 막으려고,
   /// 양육국이 '반장·총무 정하기'에서 다시 골라요.
+  /// 같은 사람이라고 했으니 새 폰은 확인된 것으로 해요.
   Future<void> giveBack(String cid, Member to, List<Member> from) async {
     assert(from.every((o) => o.uid != to.uid));
+    final rollOn = await _roll.isOn();
     var merged = CourseRecord.empty;
     for (final o in from) {
       // 폰에는 본인이 적은 값을 돌려줘요. 고친 값은 fixes로 따로 옮겨져서, 나중에 되돌려도 맞아요.
@@ -401,6 +556,7 @@ class RosterRepository {
     }
     await _clearLeaders(batch, cid, {for (final o in from) o.uid: o.name});
     await _passFixes(batch, cid, [for (final o in from) o.uid], to: (cid: cid, uid: to.uid));
+    if (rollOn) _roll.addTo(batch, [to.uid]);
     await batch.commit();
   }
 
@@ -430,6 +586,7 @@ class RosterRepository {
   Future<void> moveMember(Course from, Member m, Course to, {String? phoneCid}) async {
     assert(from.id != to.id);
     const server = GetOptions(source: Source.server);
+    final rollOn = await _roll.isOn();
     final target = _course(to.id).collection('members').doc(m.uid);
     final there = await target.get(server);
     final thereAt = there.data()?['updatedAt'];
@@ -477,15 +634,24 @@ class RosterRepository {
     };
     await _clearLeaders(batch, from.id, {for (final uid in gone) uid: ''});
     await _passFixes(batch, from.id, gone, to: already ? null : (cid: to.id, uid: m.uid), course: to);
+    if (rollOn) _roll.addTo(batch, [m.uid]);
     await batch.commit();
   }
 
-  /// 관리자: 마지막으로 올린 지 [cutoff]보다 오래된 사본(members)과 돌려주기·옮기기 상자를 지워요.
+  /// 관리자: 마지막으로 올린 지 [cutoff]보다 오래된 사본(members)과 돌려주기·옮기기 상자, 내보낸 사람 기록을 지워요.
   /// 원본은 각자 폰에 있어서 서버 사본만 정리해요. 지운 사본·상자 수를 돌려줘요.
   /// 본인이 반을 바꿔 사본만 빠진 경우 고친 칸·바꾼 총점이 남아 있어서, 그것도 오래되면 지워요.
   Future<int> deleteStale(Iterable<String> cids, DateTime cutoff) async {
     final at = Timestamp.fromDate(cutoff);
     var count = 0;
+    try {
+      final outs = await _db.collection('out').where('at', isLessThan: at).get();
+      await _deleteAll({for (final d in outs.docs) d.reference});
+      count += outs.size;
+    } on FirebaseException catch (e) {
+      // 서버 규칙을 아직 안 올렸어도 나머지는 정리해요
+      debugPrint('내보낸 사람 기록 정리 실패(다음에 다시): $e');
+    }
     for (final cid in cids) {
       final members = await _course(cid).collection('members').where('updatedAt', isLessThan: at).get();
       final restores = await _course(cid).collection('restores').where('at', isLessThan: at).get();
@@ -513,17 +679,21 @@ class RosterRepository {
         for (final d in restores.docs) d.reference,
         for (final d in moves.docs) d.reference,
       };
-      // batch 하나는 500개까지라 나눠서 지워요
-      for (var i = 0; i < refs.length; i += 450) {
-        final batch = _db.batch();
-        for (final r in refs.skip(i).take(450)) {
-          batch.delete(r);
-        }
-        await batch.commit();
-      }
+      await _deleteAll(refs);
       count += members.size + restores.size + moves.size;
     }
     return count;
+  }
+
+  /// batch 하나는 500개까지라 나눠서 지워요
+  Future<void> _deleteAll(Set<DocumentReference<Map<String, dynamic>>> refs) async {
+    for (var i = 0; i < refs.length; i += 450) {
+      final batch = _db.batch();
+      for (final r in refs.skip(i).take(450)) {
+        batch.delete(r);
+      }
+      await batch.commit();
+    }
   }
 
   /// 반 문서 `leaders` 값

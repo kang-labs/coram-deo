@@ -140,14 +140,13 @@ class _MemberSheet extends ConsumerWidget {
       title: '${member.name} 님을 출석부에서 지울까요?',
       body:
           '${course.fullTitle} 출석부에서 빠지고, 반장·총무로 인정돼 있었다면 그것도 풀려요.\n'
-          '같은 이름 예전 기록도 같이 지워져요.\n'
           '그 사람 폰에는 다음에 앱을 열 때 반 고르기 화면이 떠요.\n'
           '그 사람 폰의 체크 기록은 지워지지 않아요.',
       ok: '지우기',
     );
     if (!ok || !context.mounted) return;
     final repo = ref.read(adminRosterRepositoryProvider);
-    await _run(context, ref, () => repo.removeMembersNamed(course.id, member.name), '${member.name} 님을 출석부에서 지웠어요.');
+    await _run(context, ref, () => repo.removeMember(course.id, member), '${member.name} 님을 출석부에서 지웠어요.');
   }
 
   @override

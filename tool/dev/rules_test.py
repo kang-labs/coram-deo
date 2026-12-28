@@ -18,6 +18,7 @@ import urllib.request
 PROJECT = "coram-deo-biblekang"
 HOST = os.environ.get("FIRESTORE_EMULATOR_HOST", "127.0.0.1:8080")  # emulators:exec가 정해 줘요
 BASE = f"http://{HOST}/v1/projects/{PROJECT}/databases/(default)/documents"
+DOC = f"projects/{PROJECT}/databases/(default)/documents/"
 ADMIN_EMAIL = "bible4217@gmail.com"
 
 
@@ -230,9 +231,79 @@ def vacation() -> None:
         assert req("DELETE", f"{BASE}/staff/{uid}", OWNER) == 200
 
 
+def commit(writes: list[dict], tok: str) -> int:
+    return req("POST", f"{BASE}:commit", tok, {"writes": writes})
+
+
+def write(path: str, fields: dict, mask: list[str] | None = None, server_time: str | None = None) -> dict:
+    """commit에 넣을 쓰기 하나. mask가 있으면 있는 문서의 그 칸만."""
+    w = {"update": {"name": DOC + path, "fields": {k: val(v) for k, v in fields.items()}}}
+    if mask is not None:
+        w.update(updateMask={"fieldPaths": mask}, currentDocument={"exists": True})
+    if server_time:
+        w["updateTransforms"] = [{"fieldPath": server_time, "setToServerValue": "REQUEST_TIME"}]
+    return w
+
+
+def newcomers() -> None:
+    """새로 들어온 사람 확인: 확인 명단(roll/ok), 기다리는지 묻기, 내보내기(out), 양육국이 정해 준 이름"""
+    google = lambda uid: token(uid, f"{uid}@gmail.com", True, "google.com")  # noqa: E731
+    assert put("staff/nm", {"name": "김국원", "email": "nm@gmail.com", "role": "member"}, OWNER) == 200
+    assert put("courses/n1", COURSE, OWNER) == 200
+    staff, a, b, visitor = google("nm"), token("na"), token("nb"), google("visitor")
+    rec = {"name": "이순신", "record": {}, "device": "android"}  # 1.2.10이 올리는 모양
+    asks = lambda uid, tok: 200 if get(f"waiting/{uid}", tok) == 404 else 403  # noqa: E731  (문서는 없어요)
+
+    check("명단 없음: 옛 앱이 기록 올리기", put("courses/n1/members/na", rec, a, "updatedAt"), True)
+    check("명단 없음: 기다리는지 묻기", asks("na", a), False)
+    check("명단 없음: 양육국이 만들기", commit([write("roll/ok", {"uids": {"na": 1}})], staff), False)
+    check("명단 없음: 양육국이 한 명 더하기", commit([write("roll/ok", {"uids": {"na": 1}}, ["uids.na"])], staff), False)
+    assert put("roll/ok", {"uids": {f"u{i}": 1 for i in range(2000)}}, OWNER) == 200
+    check("확인 전: 명단 읽기", get("roll/ok", a), False)
+    check("확인 전: 기다리는지 묻기", asks("na", a), True)
+    check("남이 기다리는지 묻기", asks("na", b), False)
+    check("확인 전: 스스로 확인", commit([write("roll/ok", {"uids": {"na": 1}}, ["uids.na"])], a), False)
+    check("양육국 아닌 구글 계정: 확인", commit([write("roll/ok", {"uids": {"na": 1}}, ["uids.na"])], visitor), False)
+    many = {"na": 1, **{f"n{i}": 1 for i in range(100)}}
+    check("양육국: 101명 한 번에 확인", commit([write("roll/ok", {"uids": many}, [f"uids.{k}" for k in many])], staff), True)
+    check("확인된 폰: 명단 읽기 (반장·총무 화면)", get("roll/ok", a), True)
+    check("확인된 폰: 기다리는지 묻기", asks("na", a), False)
+    check("확인된 폰: 명단 바꾸기", commit([write("roll/ok", {"uids": {"nb": 1}}, ["uids.nb"])], a), False)
+    check("양육국: 20명 빼기", commit([write("roll/ok", {}, [f"uids.n{i}" for i in range(20)])], staff), True)
+    check("양육국: 21명 한꺼번에 빼기", commit([write("roll/ok", {}, [f"uids.n{i}" for i in range(20, 41)])], staff), False)
+    check("양육국: 명단 통째로 덮어쓰기", commit([write("roll/ok", {"uids": {"x": 1}})], staff), False)
+    check("양육국: 명단에 다른 필드", commit([write("roll/ok", {"names": "이순신"}, ["names"])], staff), False)
+    check("양육국: 명단 지우기", req("DELETE", f"{BASE}/roll/ok", staff), False)
+
+    out = {"name": "이순신", "course": "n1", "record": {}, "by": "김국원"}
+    check("훈련생: 남을 내보내기", put("out/nb", out, a, "at"), False)
+    kick = [write("out/na", out, server_time="at"), {"delete": DOC + "courses/n1/members/na"}]
+    check("양육국: 내보내기", commit(kick, staff), True)
+    check("내보낸 폰: 다시 올리기", put("courses/n1/members/na", rec, a, "updatedAt"), False)
+    fb = {"text": "장난", "name": "이순신", "uid": "na", "course": ""}
+    check("내보낸 폰: 피드백", put("feedback/nf", fb, a, "at"), False)
+    check("내보낸 폰: 내보낸 기록 읽기", get("out/na", a), False)
+    check("내보낸 폰: 스스로 풀기", req("DELETE", f"{BASE}/out/na", a), False)
+    check("내보낸 폰: 내 문서가 있는지 보기", 200 if get("courses/n1/members/na", a) == 404 else 403, True)
+    check("내보낸 폰: 반에서 나가기", req("DELETE", f"{BASE}/courses/n1/members/na", a), True)
+    check("다른 폰은 그대로 올리기", put("courses/n1/members/nb", rec, b, "updatedAt"), True)
+    check("양육국: 내보낸 사람 목록", list_("out", staff), True)
+    undo = [write("courses/n1/members/na", {"name": "이순신", "record": {}}, server_time="updatedAt"), {"delete": DOC + "out/na"}]
+    check("양육국: 되돌리기", commit(undo, staff), True)
+    check("되돌린 폰: 다시 올리기", put("courses/n1/members/na", rec, a, "updatedAt"), True)
+
+    given = {"name": "이순신A", "nameFrom": ["이순신"]}
+    check("양육국: 이름 정해 주기 (고친 칸 없이)", put("courses/n1/fixes/na", given, staff, "updatedAt", merge=True), True)
+    check("양육국: 원본 이름도 (올린 때는 그대로)", patch("courses/n1/members/na", staff, {"name": "이순신A"}), True)
+    check("양육국: 전에 쓰던 이름 없이", put("courses/n1/fixes/nb", {"name": "이순신B"}, staff, "updatedAt"), False)
+    check("양육국: 21자 이름", put("courses/n1/fixes/nb", {**given, "name": "가" * 21}, staff, "updatedAt"), False)
+    check("본인: 정해 준 이름 바꾸기", put("courses/n1/fixes/na", given, a, "updatedAt"), False)
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     vacation()
+    newcomers()
     # 준비: 반·코드 (규칙 건너뛰기)
     assert put("courses/c1", COURSE, OWNER) == 200
     assert put("courses/c1/private/codes", {"code": "1234"}, OWNER) == 200

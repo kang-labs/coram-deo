@@ -160,7 +160,7 @@ void main() {
         templatesProvider.overrideWith((ref) => Stream.value(const {})),
         classDataProvider.overrideWith((ref, cid) async {
           reads.add(cid);
-          return (members: _members, changes: const <String, Map<int, ScoreChange>>{}, reviews: const <int, Review>{});
+          return (docs: _members, changes: const <String, Map<int, ScoreChange>>{}, reviews: const <int, Review>{});
         }),
       ],
     );

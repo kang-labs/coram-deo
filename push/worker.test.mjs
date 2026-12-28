@@ -138,6 +138,30 @@ test('안 적은 사람: 휴강, 시작 전, 출석 칸 없는 반은 없음. �
   assert.deepEqual(unregistered(course(), m, none, 9, '2026-12-01'), []);
 });
 
+test('안 적은 사람: 양육국이 이름을 정해 준 두 사람은 합치지 않음', () => {
+  const m = [['a', member('김철수')], ['b', member('김철수', null, '2026-10-02T00:00:00Z')]];
+  const fixes = new Map([['a', { name: '김철수A', nameFrom: ['김철수'] }]]);
+  assert.deepEqual(unregistered(course(), m, new Map(), 1, '2026-10-14'), ['b']);
+  assert.deepEqual(unregistered(course(), m, fixes, 1, '2026-10-14'), ['a', 'b']);
+});
+
+test('등록 알림: 확인 전인 사람은 빼고, 이름이 같아도 원래 사람에게 보냄. 명단이 없으면 모두', async () => {
+  answers['GET /courses/c'] = doc('c', course());
+  answers['GET /courses/c/members?pageSize=300'] = {
+    documents: [doc('real', member('김철수')), doc('fake', member('김철수', null, '2026-10-09T00:00:00Z')), doc('z', member('정약용'))],
+  };
+  answers['GET /courses/c/fixes?pageSize=300'] = {};
+  answers['POST :commit'] = {};
+  const to = async (roll) => {
+    answers['GET /roll/ok'] = roll;
+    calls = [];
+    assert.equal(await call('/remind', { course: 'c', week: 1 }), 204);
+    return sent()[0].condition.match(/user_\w+/g);
+  };
+  assert.deepEqual(await to(doc('ok', { uids: { real: 1, z: 1 } })), ['user_real', 'user_z']);
+  for (const none of [404, 403]) assert.deepEqual(await to(none), ['user_fake', 'user_z']);
+});
+
 test('등록 알림: 나는 빼고, 기록을 남긴 뒤, 다섯 명씩. 1시간 안이면 429, 읽을 수 없으면 403', async () => {
   answers['GET /courses/c'] = doc('c', course());
   assert.equal(await call('/remind', { course: 'c', week: 1 }), 403);

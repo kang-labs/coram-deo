@@ -90,6 +90,41 @@ service cloud.firestore {
         && request.resource.data.max is int && request.resource.data.max >= 0 && request.resource.data.max <= 99;
     }
 
+    // 양육국이 확인한 폰 명단 (uids = {익명 uid: 확인한 때}). 문서가 없으면 모두 확인된 것으로 봐요.
+    // 양육국과 이미 확인된 폰(반장·총무)만 읽어요. 만드는 것은 tool/dev/start_roll.py만, 지우기는 아무도 못 해요.
+    // 한 번에 20명까지만 뺄 수 있어서 명단이 통째로 사라지지 않아요.
+    match /roll/ok {
+      allow get: if isManager() || (request.auth != null && request.auth.uid in resource.data.uids);
+      allow update: if isManager()
+        && request.resource.data.keys().hasOnly(['uids'])
+        && request.resource.data.uids is map && request.resource.data.uids.size() <= 5000
+        && request.resource.data.uids.diff(resource.data.uids).removedKeys().size() <= 20;
+    }
+
+    // 확인을 기다리는 폰인지 본인만 물어보는 자리. 문서는 없고, 읽기가 되면 기다리는 중이에요.
+    match /waiting/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid
+        && exists(/databases/$(database)/documents/roll/ok)
+        && !(uid in get(/databases/$(database)/documents/roll/ok).data.uids);
+    }
+
+    // 내보낸 폰 (문서 id = 익명 uid). 이 폰은 어느 반에도 기록을 올리지 못해요. record는 되돌릴 때 쓸 사본.
+    match /out/{uid} {
+      allow read, delete: if isManager();
+      allow create, update: if isManager()
+        && request.resource.data.keys().hasOnly(['name', 'course', 'record', 'by', 'at'])
+        && request.resource.data.name is string && request.resource.data.name.size() <= 20
+        && request.resource.data.course is string && request.resource.data.course.size() <= 130
+        && request.resource.data.record is map && request.resource.data.record.size() <= 60
+        && request.resource.data.by is string && request.resource.data.by.size() <= 40
+        && request.resource.data.at == request.time;
+    }
+
+    // 내보낸 폰인지. exists라 문서가 없어도 오류가 안 나요.
+    function isOut(uid) {
+      return exists(/databases/$(database)/documents/out/$(uid));
+    }
+
     // 공지 (courseIds가 비면 전체). 앱 사용자(익명 로그인)는 읽기만. 팝업 한 장에 보이는 길이만 받아요.
     match /notices/{id} {
       allow read: if request.auth != null;
@@ -108,7 +143,7 @@ service cloud.firestore {
     match /feedback/{id} {
       allow list, delete: if isAdmin();
       allow get: if isAdmin() || (request.auth != null && resource.data.uid == request.auth.uid);
-      allow create: if request.auth != null
+      allow create: if request.auth != null && !isOut(request.auth.uid)
         && request.resource.data.keys().hasOnly(['text', 'name', 'uid', 'course', 'at'])
         && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
         && request.resource.data.name is string && request.resource.data.name.size() <= 20
@@ -195,8 +230,8 @@ service cloud.firestore {
       // 반 사람 한 명의 체크 기록 (문서 id = 그 폰의 익명 uid). 본인만 쓰고, 본인·반장·총무·관리자만 읽어요.
       match /members/{uid} {
         allow read: if isManager() || isLeader() || (request.auth != null && request.auth.uid == uid);
-        // 관리자: 반을 옮길 때 새 반에 사본을 바로 만들어요
-        allow create, update: if (isManager() || (request.auth != null && request.auth.uid == uid))
+        // 관리자: 반을 옮길 때 새 반에 사본을 바로 만들어요. 내보낸 폰은 못 올려요.
+        allow create, update: if (isManager() || (request.auth != null && request.auth.uid == uid && !isOut(uid)))
           && request.resource.data.keys().hasOnly(['name', 'record', 'updatedAt', 'device'])
           // 기기 종류 (1.2.x 앱만 올려요, 없어도 돼요)
           && (!('device' in request.resource.data) || (request.resource.data.device is string && request.resource.data.device.size() <= 10))
@@ -216,8 +251,14 @@ service cloud.firestore {
       match /fixes/{uid} {
         allow read: if isManager() || isLeader() || (request.auth != null && request.auth.uid == uid);
         allow create, update: if isManager()
-          && request.resource.data.keys().hasOnly(['cells', 'updatedAt'])
-          && request.resource.data.cells is map && request.resource.data.cells.size() <= 60;
+          && request.resource.data.keys().hasOnly(['cells', 'updatedAt', 'name', 'nameFrom'])
+          && (!('cells' in request.resource.data)
+            || (request.resource.data.cells is map && request.resource.data.cells.size() <= 60))
+          // 양육국이 정해 준 이름과 그 전에 쓰던 이름들
+          && (!('name' in request.resource.data)
+            || (request.resource.data.name is string
+              && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 20
+              && request.resource.data.nameFrom is list && request.resource.data.nameFrom.size() <= 10));
         allow delete: if isManager();
       }
 

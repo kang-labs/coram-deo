@@ -4,6 +4,7 @@ import '../../../core/firebase_providers.dart';
 import '../../../core/models/course.dart';
 import '../../../core/models/course_template.dart';
 import '../../course/logic/course_providers.dart';
+import '../../newcomer/logic/roll_providers.dart';
 import '../../roster/data/roster_repository.dart';
 import '../../roster/logic/roster_providers.dart';
 import '../../score/data/score_repository.dart';
@@ -52,37 +53,39 @@ final templatesProvider = StreamProvider<Map<String, CourseTemplate>>((ref) {
   return ref.watch(scoreRepositoryProvider).watchTemplates();
 });
 
-/// 반 하나의 사람·바꾼 총점·검토. 실시간 구독 대신 한 번만 읽어요(무료 사용량).
+/// 반 하나의 사람(확인 전인 사람까지, 안 나눈 문서)·바꾼 총점·검토. 실시간 구독 대신 한 번만 읽어요(무료 사용량).
 /// 새로 읽기는 invalidate: 반 하나만 고쳤으면 그 반만, 당겨서 새로 고칠 때는 전부.
 final classDataProvider =
     FutureProvider.family<
-      ({List<Member> members, Map<String, Map<int, ScoreChange>> changes, Map<int, Review> reviews}),
+      ({List<Member> docs, Map<String, Map<int, ScoreChange>> changes, Map<int, Review> reviews}),
       String
     >((ref, cid) async {
       // 로그아웃했다 다시 들어오면 새로 읽어요
       ref.watch(isManagerProvider);
       final repo = ref.watch(scoreRepositoryProvider);
-      final (members, changes, reviews) = await (
-        ref.watch(adminRosterRepositoryProvider).fetchMembers(cid),
+      final (docs, changes, reviews) = await (
+        ref.watch(adminRosterRepositoryProvider).fetchDocs(cid),
         repo.fetchChanges(cid),
         repo.fetchReviews(cid),
       ).wait;
-      return (members: members, changes: changes, reviews: reviews);
+      return (docs: docs, changes: changes, reviews: reviews);
     });
 
 /// 지금 학기 모든 반
 final classBooksProvider = FutureProvider.autoDispose<List<ClassBook>>((ref) async {
-  final (_, _, templates) = await (
+  final (_, _, templates, roll) = await (
     ref.watch(allCoursesProvider.future),
     ref.watch(semesterProvider.future),
     ref.watch(templatesProvider.future),
+    ref.watch(rollProvider.future),
   ).wait;
   final courses = ref.watch(visibleCoursesProvider).requireValue;
   return Future.wait([
     for (final c in courses)
       () async {
-        final (:members, :changes, :reviews) = await ref.watch(classDataProvider(c.id).future);
+        final (:docs, :changes, :reviews) = await ref.watch(classDataProvider(c.id).future);
         final template = templates[CourseTemplate.idOf(c)] ?? CourseTemplate.standard;
+        final members = splitByRoll(docs, roll).members;
         return (course: c, members: members, scores: (template: template, changes: changes, reviews: reviews));
       }(),
   ]);
