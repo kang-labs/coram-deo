@@ -100,7 +100,7 @@ class _FixSheetState extends ConsumerState<_FixSheet> {
     return SelectPills<String>(
       clearable: true,
       options: markOptions(part.type),
-      glyph: markPill(part.type),
+      glyph: markPill(part.type, asksNote: part.dotReason),
       selected: _value is String ? _value! as String : null,
       onSelected: (v) => setState(() => _value = v),
     );

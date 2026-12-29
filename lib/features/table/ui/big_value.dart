@@ -35,7 +35,8 @@ class BigValue extends ConsumerWidget {
     final p = context.palette;
     final entry = ref.watch(shownRecordProvider.select((r) => r.entry(week, itemId, part.id)));
     final small = TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: p.inkSoft);
-    final core = _core(context, ref, entry.value, small);
+    final note = part.dotReason ? entry.note : null;
+    final core = _core(context, ref, entry.value, small, hasNote: note != null);
     final row = subLabel == null
         ? core
         : Row(
@@ -46,7 +47,6 @@ class BigValue extends ConsumerWidget {
               core,
             ],
           );
-    final note = part.dotReason ? entry.note : null;
     if (note == null) return row;
     // 사유는 값 아래 따로 한 줄(최대 두 줄), 오른쪽 정렬
     return Column(
@@ -59,7 +59,7 @@ class BigValue extends ConsumerWidget {
     );
   }
 
-  Widget _core(BuildContext context, WidgetRef ref, Object? value, TextStyle small) {
+  Widget _core(BuildContext context, WidgetRef ref, Object? value, TextStyle small, {required bool hasNote}) {
     final p = context.palette;
     TextStyle big(Color color) =>
         TextStyle(fontSize: valueSize, fontWeight: FontWeight.w800, height: 1.1, color: color);
@@ -83,7 +83,9 @@ class BigValue extends ConsumerWidget {
     if (!part.type.isDaily) {
       final mark = MarkValue.fromCode(value);
       if (mark == null) return dash;
-      return box(MarkGlyph(value: mark, type: part.type, color: markTone(mark).colors(p).$1, size: 30));
+      return box(
+        MarkGlyph(value: mark, type: part.type, color: markTone(mark).colors(p).$1, size: 30, hasNote: hasNote),
+      );
     }
 
     final mask = value is int ? value : 0;

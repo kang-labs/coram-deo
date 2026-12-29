@@ -343,7 +343,7 @@ class RecordGrid extends StatelessWidget {
 }
 
 /// 표 칸 하나의 모양: 고르는 칸은 ○/X/·/지, 요일 칸은 한 날 수.
-/// 사유가 있는 값은 누르면 사유를 보여 줘요 (표시는 가운데 점만).
+/// ·는 사유가 있으면 말풍선(누르면 사유), 없으면 점이에요.
 /// 내 체크표와 반 출석부가 같은 모양이 되도록 값([entry])만 바꿔 끼워요.
 class RecordCellView extends StatelessWidget {
   const RecordCellView({
@@ -419,8 +419,14 @@ class RecordCellView extends StatelessWidget {
           ? const SizedBox.shrink()
           : Icon(LucideIcons.circleDashed, size: metrics.glyph, color: p.hint, semanticLabel: '안 적음');
     }
-    final glyph = MarkGlyph(value: mark, type: type, color: markTone(mark).colors(p).$1, size: metrics.glyph);
     final note = entry.note;
+    final glyph = MarkGlyph(
+      value: mark,
+      type: type,
+      color: markTone(mark).colors(p).$1,
+      size: metrics.glyph,
+      hasNote: note != null,
+    );
     if (note == null) return glyph;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,

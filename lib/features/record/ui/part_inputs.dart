@@ -18,8 +18,9 @@ List<PillOption<String>> markOptions(PartType type) => [
   for (final v in type.choices) (value: v.code, label: v == MarkValue.dot ? '사유' : type.labelOf(v), tone: markTone(v)),
 ];
 
-Widget Function(String, Color) markPill(PartType type) =>
-    (code, color) => MarkGlyph(value: MarkValue.fromCode(code)!, type: type, color: color);
+/// [asksNote]: ·를 고르면 사유를 적는 칸(말풍선), 아니면 점
+Widget Function(String, Color) markPill(PartType type, {bool asksNote = true}) =>
+    (code, color) => MarkGlyph(value: MarkValue.fromCode(code)!, type: type, color: color, hasNote: asksNote);
 
 /// 한 칸이 어느 주·항목·칸인지
 typedef PartRef = ({int week, String itemId, String partId});
@@ -171,7 +172,7 @@ class _ChoiceInput extends ConsumerWidget {
         SelectPills<String>(
           clearable: true,
           options: markOptions(part.type),
-          glyph: markPill(part.type),
+          glyph: markPill(part.type, asksNote: part.dotReason),
           selected: value is String ? value : null,
           onSelected: !started ? null : (v) => _select(context, ref, v, note),
         ),
