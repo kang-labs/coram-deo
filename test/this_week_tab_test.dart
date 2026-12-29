@@ -187,7 +187,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(prefs.getString('tableView'), 'grid');
     // 표에서 사유 있는 칸을 누르면 사유
-    await tester.tap(find.bySemanticsLabel('사유 있음').first);
+    await tester.tap(find.bySemanticsLabel('사유').first);
     await tester.pumpAndSettle();
     expect(find.text('6주 사유'), findsOneWidget);
   });

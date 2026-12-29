@@ -69,7 +69,7 @@ enum PartType {
     MarkValue.o => this == attend ? '출석' : '했어요',
     MarkValue.x => this == attend ? '결석' : '안 했어요',
     MarkValue.late => '지각',
-    MarkValue.dot => '사유 있음',
+    MarkValue.dot => '사유',
   };
 
   /// 예전 이름도 읽어요: 'dawn'(새벽 점수, 없앰) → days. 모르는 이름은 mark.

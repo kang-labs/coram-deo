@@ -176,12 +176,12 @@ class _ItemsEditorScreenState extends State<ItemsEditorScreen> {
                                 value: item.parts[k].type,
                                 onChanged: (t) => _setPart(i, k, item.parts[k].copyWith(type: t)),
                               ),
-                              // '사유 있음'이 있는 칸(mark)만
+                              // '사유'를 고를 수 있는 칸(mark)만
                               if (item.parts[k].type == PartType.mark)
                                 SwitchListTile(
                                   contentPadding: EdgeInsets.zero,
                                   dense: true,
-                                  title: const Text('사유 있음을 고를 때 사유 받기'),
+                                  title: const Text('사유 적게 하기'),
                                   value: item.parts[k].dotReason,
                                   onChanged: (v) => _setPart(i, k, item.parts[k].copyWith(dotReason: v)),
                                 ),
