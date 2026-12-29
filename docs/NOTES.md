@@ -14,6 +14,7 @@
 - 양육국 기능 폴더: `staff/`(탭·로그인·등록), `score/`(감점 계산·과정 틀·총점 창), `notice/`, `feedback/`, `export/`(엑셀), 알림 서버는 저장소 맨 위 `push/`. 자세히는 아래 '양육국 관리'.
 - `lib/features/{week,table,schedule,settings}/ui/`: 이번 주, 체크표, 일정표(둘은 `home/ui/record_tab.dart`가 '내 기록'으로 묶음), 설정 화면. `schedule/ui/week_details.dart`는 이번 주 카드와 일정표가 같이 씀.
 - `lib/features/newcomer/`: 새 사람 확인. `data/roll_repository.dart`(명단·내보낸 사람), `logic/`(새로 들어온 사람 목록, 기다리는지), `ui/`(창들, 글자 고르기, 느낌표). 이름 바꾸기·글자 저장은 `roster/data/`(`staff_name.dart`, `name_letters.dart`, `roster_repository.dart`).
+- `lib/features/not_applicable/`: 해당 없는 항목(카드, 고르는 창, 저장). 날짜 규칙과 반 합치기는 `lib/core/models/na_cells.dart`.
 - `lib/features/admin/`: 반과 학기(반 목록), 반 편집.
 - `lib/app/`: 테마(성경가계부에서 가져와 줄임), 공통 위젯, `showAppSheet`, 대화상자.
 
@@ -203,7 +204,7 @@
 - 새 폰 이어 주기: 사용자 관리의 '같은 사람인가요?'와 새로 들어온 사람의 '누군지 보기'. 자동으로 잇지 않아요.
 - 공지: 제목 20자, 내용 100자, 네 줄까지(앱과 규칙이 같음). 폰 알림은 `push/`(준비는 `push/README.md`). `lib/core/push_config.dart`가 비어 있으면 알림 단추가 꺼져 있고 공지는 앱 안에서만 보여요. 쓰기는 양육국 모두, 지우기는 양육국장과 관리자만(규칙 `isDirector`).
 - 엑셀: `export/data/roster_excel.dart`. 한 반은 요약 + 주마다 시트, 전체는 반마다 시트.
-- 규칙 시험 449개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
+- 규칙 시험 467개(`tool/dev/rules_test.py`), 알림 서버 시험 `node --test push/worker.test.mjs`.
 - 실제 서버 없이 보기: 에뮬레이터를 켜고 `python tool/dev/emu_setup.py`, 앱은 `--dart-define=USE_FIREBASE_EMULATOR=true`. 포트가 겹치면 환경 변수·dart-define `FIRESTORE_PORT`, `AUTH_PORT`.
 - 출시 순서: 양육국·관리자 폰부터 새 앱 → 규칙 배포 → 국장 등록. 새 규칙은 숫자 비밀번호 로그인을 거절해요. 그다음 Firebase 콘솔 > Authentication > 로그인 방법에서 이메일/비밀번호를 꺼요(남의 이메일로 계정을 미리 만드는 것 막기).
 
@@ -251,3 +252,12 @@
 - 알려진 것: 확인 전인 폰도 `user_{uid}` 푸시 토픽을 구독할 수 있음. 등록 알림 글만 가고 이름이나 기록은 없음. 공지는 예전처럼 누구나 읽음.
 - 옛 앱(1.2.10, 웹 +18): 훈련생은 똑같이 씀(느낌표와 글자 창만 없음. 양육국이 '이름을 직접 정하기'로 나눠 줌). 옛 양육국 앱은 명단을 몰라 모두 보임.
 - 출시 순서: 규칙 → 웹과 앱 → 푸시 워커 → 양육국 폰이 모두 새 앱인지 확인 → `start_roll.py`로 세어 보기 → `--create --production`.
+
+## 해당 없는 항목 (2026-12-29)
+
+- 저장: 반 문서의 `na.{주일 날짜}.{항목}.{칸}: true`. 훈련생 폰이 이미 구독하는 문서라 읽기가 늘지 않음. 옛 앱은 이 값을 모르고, 반 편집(`save`)은 merge이고 `na`를 빼고 써서 안 지워짐. 새 학기 사본에는 비움.
+- 키가 주차 번호가 아니라 날짜인 까닭: 반마다 훈련 요일이 다르고 휴강으로 밀림. `naSunday`가 그 주(훈련날로 끝나는 7일)에 든 주일을 찾음. 금요기도회(`friday`)만 그 주의 금요일 + 2일: 토요일 반에서는 다른 항목보다 한 주 앞 주차. 토요일 반 마지막 금요일은 다른 반에 없는 주간이라 창에서 금요기도회만 있는 쪽으로 나옴.
+- 겹치기: `CourseRecord.withNa` 한 곳. 훈련생은 `shownRecordProvider`, 양육국은 `Member.shownIn(course)`. **서버에 올리는 값은 `fixedRecordProvider`**(고친 칸까지만)라 섞이지 않음. 값은 사유 없는 'dot'이라 점수, 표, 엑셀, 출석 수가 그대로 처리함.
+- 쓰기(`NaRepository`): transaction으로 모든 반을 한 번에. 서버 값과 다른 칸만 쓰고 바꾼 칸을 돌려줘서, 실행 취소는 그 칸이 아직 내가 쓴 값일 때만 되돌림. 한 반이라도 켜져 있으면 켜진 것으로 보임.
+- 고르는 창은 `showAppSheet(ownHandle: true)`: 끌어서 닫기는 PopScope를 거치지 않아서 손잡이를 직접 다룸.
+- 등록 알림(`push/worker.mjs`의 `isNa`)도 같은 날짜 규칙. 바꾸면 함께 고침.
