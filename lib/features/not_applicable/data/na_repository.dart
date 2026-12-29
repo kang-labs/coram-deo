@@ -18,13 +18,16 @@ class NaRepository {
   static const _limit = Duration(seconds: 15);
 
   /// [want]의 칸들을 그 칸이 있는 반마다 켜거나 꺼요. 실제로 바꾼 것만 돌려줘요([undo]에 써요).
-  Future<List<NaChange>> save(Iterable<String> cids, Map<NaCell, bool> want) => _write(
-    cids,
-    (c) => {
-      for (final MapEntry(key: cell, value: on) in want.entries)
-        if (c.na.contains(cell) != on && (!on || c.hasNaSlot(cell))) cell: on,
-    },
-  );
+  /// [onTry]는 서버에 보내기 바로 전에 그 목록을 알려요. 시간이 지나 실패로 끝났는데 뒤늦게 저장될 때 써요.
+  Future<List<NaChange>> save(Iterable<String> cids, Map<NaCell, bool> want, {void Function(List<NaChange>)? onTry}) =>
+      _write(
+        cids,
+        (c) => {
+          for (final MapEntry(key: cell, value: on) in want.entries)
+            if (c.na.contains(cell) != on && (!on || c.hasNaPart(cell))) cell: on,
+        },
+        onTry,
+      );
 
   /// [save]가 바꾼 칸 중 아직 그 값인 것만 되돌려요
   Future<void> undo(List<NaChange> changes) => _write(
@@ -35,7 +38,11 @@ class NaRepository {
     },
   );
 
-  Future<List<NaChange>> _write(Iterable<String> cids, Map<NaCell, bool> Function(Course) change) => _db
+  Future<List<NaChange>> _write(
+    Iterable<String> cids,
+    Map<NaCell, bool> Function(Course) change, [
+    void Function(List<NaChange>)? onTry,
+  ]) => _db
       .runTransaction((tx) async {
         final col = _db.collection('courses');
         // 다 읽은 다음에 써요
@@ -55,6 +62,7 @@ class NaRepository {
             done.add((cid: d.id, cell: cell, on: on));
           }
         }
+        onTry?.call(done);
         return done;
       }, timeout: _limit)
       .timeout(_limit);

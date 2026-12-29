@@ -73,10 +73,8 @@ extension CourseNa on Course {
     }
   }
 
-  /// 이 칸이 반에 있는지 (항목이 다르거나 그 주간에 훈련 주가 없는 반은 false)
-  bool hasNaSlot(NaCell c) =>
-      items.any((i) => i.id == c.itemId && i.parts.any((p) => p.id == c.partId)) &&
-      classDates.any((d) => d != null && naSunday(d, c.itemId) == c.sunday);
+  /// 이 항목·칸이 반에 있는지. 그 주간에 훈련 주가 있는지는 안 봐요(나중에 날짜를 넣어도 적용되게).
+  bool hasNaPart(NaCell c) => items.any((i) => i.id == c.itemId && i.parts.any((p) => p.id == c.partId));
 
   /// [sunday]가 든 주차(1부터). 없으면 null.
   int? weekOfSunday(String sunday) {
@@ -85,8 +83,9 @@ extension CourseNa on Course {
   }
 }
 
-/// 고르는 창과 카드가 보는 한 주간
-typedef NaWeek = ({String sunday, int number, List<NaPart> parts, Set<NaCell> chosen});
+/// 고르는 창과 카드가 보는 한 주간.
+/// [chosen]은 한 반이라도 켜진 칸, [partial]은 그중 그 칸이 있는데 안 켜진 반이 남은 것(나중에 더한 반 등).
+typedef NaWeek = ({String sunday, int number, List<NaPart> parts, Set<NaCell> chosen, Set<NaCell> partial});
 
 /// 가장 많이 나온 값 (같으면 먼저 나온 것). 비면 null.
 T? _mostCommon<T>(Iterable<T> values) {
@@ -142,21 +141,36 @@ class NaBoard {
                 if (parts[sunday]!.containsKey((i.id, p.id))) (itemId: i.id, partId: p.id, title: partTitle(i, p)),
           ],
           chosen: chosen[sunday] ?? const {},
+          partial: {
+            for (final cell in chosen[sunday] ?? const <NaCell>{})
+              if (courses.any((c) => c.hasNaPart(cell) && !c.na.contains(cell))) cell,
+          },
         ),
     ];
   }
 
-  /// 오늘이 든 주간: 오늘이거나 바로 앞의 주일. 학기 전이면 첫 주간, 끝났으면 마지막 주간.
+  /// 이번 주간: 여러 반의 다음 훈련날(오늘 포함) 중 가장 이른 날의 주간. 반 카드의 오늘 주와 같은 규칙이라
+  /// 모든 반이 쉬는 주에는 그다음 주간이에요. 학기 전이면 첫 주간, 끝났으면 마지막 주간.
   String? currentSunday(DateTime today) {
-    if (_sundays.isEmpty) return null;
-    final now = ymd(addDays(today, -(today.weekday % DateTime.daysPerWeek)));
-    return _sundays.lastWhere((s) => s.compareTo(now) <= 0, orElse: () => _sundays.first);
+    final t = dateOnly(today);
+    DateTime? next;
+    for (final c in courses) {
+      for (final d in c.classDates.nonNulls) {
+        if (!d.isBefore(t) && (next == null || d.isBefore(next))) next = d;
+      }
+    }
+    return next == null ? _sundays.lastOrNull : naSunday(next, '');
   }
 
-  /// 미리 정할 수 있는 마지막 주간 (다음 주)
+  /// 미리 정할 수 있는 마지막 주간: 달력의 이번 주일 + 7일. 그사이 훈련이 없으면 그 뒤 첫 주간.
+  /// 학기 전에는 첫 주간 + 7일.
   String? lastSunday(DateTime today) {
-    final now = currentSunday(today);
-    return now == null ? null : ymd(addDays(tryParseYmd(now)!, DateTime.daysPerWeek));
+    if (_sundays.isEmpty) return null;
+    final now = ymd(addDays(today, -(today.weekday % DateTime.daysPerWeek)));
+    final before = now.compareTo(_sundays.first) < 0;
+    final last = ymd(addDays(tryParseYmd(before ? _sundays.first : now)!, DateTime.daysPerWeek));
+    final next = _sundays.where((s) => s.compareTo(before ? _sundays.first : now) > 0).firstOrNull;
+    return next != null && next.compareTo(last) > 0 ? next : last;
   }
 
   /// 고를 수 있는 주간들: 다음 주까지
@@ -178,7 +192,9 @@ class NaBoard {
                 if (c.classDates[week - 1] case final d?) naSunday(d, ''),
           ]);
     for (final w in open(today)) {
-      if (w.sunday == sunday) return w;
+      if (w.sunday != sunday) continue;
+      // 고른 주차가 있으면 반 카드와 같은 번호로
+      return (sunday: w.sunday, number: week ?? w.number, parts: w.parts, chosen: w.chosen, partial: w.partial);
     }
     return null;
   }

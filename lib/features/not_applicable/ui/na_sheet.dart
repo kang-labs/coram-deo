@@ -51,28 +51,54 @@ class _NaSheetState extends ConsumerState<_NaSheet> {
   /// 내용이 화면보다 길어 밀리는지 (저장 단추 위에 선)
   bool _scrolls = false;
 
-  Map<NaCell, bool> get _changes {
-    final chosen = {for (final w in _board!.weeks) ...w.chosen};
-    return {
-      for (final e in _want.entries)
-        if (chosen.contains(e.key) != e.value) e.key: e.value,
-    };
+  /// 이 창에서 보여 준 주간들
+  final _seen = <String>{};
+
+  /// 실패로 끝난 저장이 서버에 보내던 것들. 시간이 지나 실패로 보여도 뒤늦게 저장될 수 있어요.
+  final _tries = <List<NaChange>>[];
+
+  /// 사람이 바꾼 칸. 보는 사이 없어진 주간이나 칸은 빼요.
+  Map<NaCell, bool> get _changes => {
+    for (final w in _board!.weeks)
+      for (final p in w.parts)
+        if ((sunday: w.sunday, itemId: p.itemId, partId: p.partId) case final cell)
+          if (_want[cell] case final on? when on != w.chosen.contains(cell)) cell: on,
+  };
+
+  /// 켜진 것으로 보이지만 안 켜진 반이 남은 칸. 저장할 때 함께 켜요. 못 본 주간은 건드리지 않아요.
+  Map<NaCell, bool> get _rest => {
+    for (final w in _board!.weeks)
+      if (_seen.contains(w.sunday))
+        for (final cell in w.partial)
+          if (_want[cell] ?? true) cell: true,
+  };
+
+  /// 실패로 보였지만 저장된 것들
+  List<NaChange> get _landed {
+    final na = {for (final c in _board!.courses) c.id: c.na};
+    return _tried((t) => na[t.cid]?.contains(t.cell) == t.on);
   }
+
+  /// 보내던 것 중 [test]에 맞는 것과 [done]. 같은 반의 같은 칸은 하나만.
+  List<NaChange> _tried(bool Function(NaChange) test, [List<NaChange> done = const []]) =>
+      {for (final t in _tries.expand((l) => l).where(test).followedBy(done)) (t.cid, t.cell): t}.values.toList();
 
   void _toggle(NaCell cell, bool on) => setState(() => _want[cell] = !on);
 
   Future<void> _save() async {
     if (_busy) return;
     final changes = _changes;
-    final navigator = Navigator.of(context);
-    if (changes.isEmpty) return navigator.pop();
-    final messenger = ScaffoldMessenger.of(context);
-    final repo = ref.read(naRepositoryProvider);
-    final board = _board!;
+    final all = {..._rest, ...changes};
+    if (all.isEmpty) return _close();
+    // 창을 연 채로 여러 번 저장해도 보낸 것을 저마다 기억해요
+    final at = _tries.length;
+    _tries.add(const []);
     setState(() => _busy = true);
     final List<NaChange> done;
     try {
-      done = await repo.save([for (final c in board.courses) c.id], changes);
+      done = await ref
+          .read(naRepositoryProvider)
+          .save([for (final c in _board!.courses) c.id], all, onTry: (sent) => _tries[at] = sent);
     } catch (e) {
       debugPrint('해당 없는 항목 저장 실패: $e');
       // 고른 것은 그대로 둬요
@@ -85,14 +111,35 @@ class _NaSheetState extends ConsumerState<_NaSheet> {
       return;
     }
     if (!mounted) return;
-    final last = [for (final c in changes.keys) c.sunday].reduce((a, b) => a.compareTo(b) > 0 ? a : b);
-    navigator.pop(board.weeks.firstWhere((w) => w.sunday == last));
-    showDone(navigator.context, messenger, '모든 반에 저장했어요', undo: done.isEmpty ? null : () => repo.undo(done));
+    // 앞서 실패로 보인 저장이 이미 되어 있었으면 그것도 되돌릴 수 있게
+    _finish(_tried((t) => (_want[t.cell] ?? true) == t.on, done), changes.keys);
+  }
+
+  /// 저장된 것으로 닫고 알려요. [undo]는 실행 취소로 되돌릴 것, [changed]는 사람이 바꾼 칸.
+  void _finish(List<NaChange> undo, Iterable<NaCell> changed) {
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final repo = ref.read(naRepositoryProvider);
+    // 바꾼 주간 중 늦은 쪽. 남은 반만 채웠으면 보던 주간.
+    final sunday = changed.isEmpty
+        ? _sunday
+        : changed.map((c) => c.sunday).reduce((a, b) => a.compareTo(b) > 0 ? a : b);
+    // 저장하는 사이 그 주간이 없어졌으면 옮겨 가지 않아요
+    navigator.pop(_board!.weeks.where((w) => w.sunday == sunday).firstOrNull);
+    showDone(navigator.context, messenger, '모든 반에 저장했어요', undo: undo.isEmpty ? null : () => repo.undo(undo));
+  }
+
+  /// 더 저장할 것 없이 닫기. 실패로 보였지만 저장된 것이 있으면 알려요.
+  void _close() {
+    final landed = _landed;
+    if (landed.isEmpty) return Navigator.of(context).pop();
+    _finish(landed, landed.map((t) => t.cell).where(_want.containsKey));
   }
 
   Future<void> _askLeave() async {
     if (_busy) return;
-    final navigator = Navigator.of(context);
+    // 실패로 보였던 저장이 그사이 됐으면 물을 것이 없어요
+    if (_changes.isEmpty) return _close();
     final answer = await showDialog<_Leave>(
       context: context,
       builder: (context) => AlertDialog(
@@ -110,7 +157,7 @@ class _NaSheetState extends ConsumerState<_NaSheet> {
     if (!mounted) return;
     // 바깥을 눌러 닫으면 계속 골라요
     if (answer == _Leave.save) await _save();
-    if (answer == _Leave.discard) navigator.pop();
+    if (answer == _Leave.discard) _close();
   }
 
   bool _onMetrics(ScrollMetricsNotification n) {
@@ -128,10 +175,14 @@ class _NaSheetState extends ConsumerState<_NaSheet> {
     var at = open.indexWhere((w) => w.sunday == _sunday);
     if (at < 0) at = open.length - 1;
     final week = at < 0 ? null : open[at];
+    if (week != null) _seen.add(week.sunday);
     final off = offline || _busy;
+    final changed = board != null && _changes.isNotEmpty;
+    final landed = board != null && !changed && _landed.isNotEmpty;
+    final save = off || week == null ? null : _save;
 
     return PopScope(
-      canPop: !_busy && (board == null || _changes.isEmpty),
+      canPop: !_busy && !changed && !landed,
       onPopInvokedWithResult: (popped, _) {
         if (!popped) _askLeave();
       },
@@ -184,14 +235,14 @@ class _NaSheetState extends ConsumerState<_NaSheet> {
               ),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(20, _scrolls ? 12 : 0, 20, 16),
-                child: _failed
+                child: _failed && !landed
                     ? FitPair.trailing(
                         gap: 8,
                         stackedFill: true,
-                        trailing: FilledButton(onPressed: off ? null : _save, child: const Text('다시 저장')),
+                        trailing: FilledButton(onPressed: save, child: const Text('다시 저장')),
                         child: const _Banner(icon: LucideIcons.triangleAlert, text: '저장하지 못했어요', bad: true),
                       )
-                    : FilledButton(onPressed: off ? null : _save, child: const KeepAllText('모든 반에 저장')),
+                    : FilledButton(onPressed: save, child: const KeepAllText('모든 반에 저장')),
               ),
             ),
           ],

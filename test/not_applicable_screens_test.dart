@@ -53,12 +53,23 @@ class _Repo extends NaRepository {
   /// 있으면 끝날 때까지 저장이 안 끝나요
   Completer<void>? wait;
 
+  /// 있으면 저장은 시간 초과로 실패하고, 끝난 뒤에야 서버에 저장돼요
+  Completer<void>? late;
+
   @override
-  Future<List<NaChange>> save(Iterable<String> cids, Map<NaCell, bool> want) async {
+  Future<List<NaChange>> save(
+    Iterable<String> cids,
+    Map<NaCell, bool> want, {
+    void Function(List<NaChange>)? onTry,
+  }) async {
     saves++;
     await wait?.future;
     if (fail) throw StateError('인터넷 없음');
-    return super.save(cids, want);
+    if (late case final late?) {
+      unawaited(late.future.then((_) => super.save(cids, want, onTry: onTry)));
+      throw TimeoutException('저장');
+    }
+    return super.save(cids, want, onTry: onTry);
   }
 }
 
@@ -285,6 +296,142 @@ void main() {
     expect(_repo.saves, 2);
     expect(_sheet, findsNothing);
     expect(await _saved('tue'), {_cell('qt', 'main')});
+  });
+
+  testWidgets('창을 연 사이 그 주간이 모든 반에서 없어져도 멈추지 않고 닫힘', (tester) async {
+    Future<void> cut(int weeks) async {
+      for (final c in _courses) {
+        await CourseRepository(_db).save(c.copyWith(weeks: c.weeks.take(weeks).toList()));
+      }
+    }
+
+    await _pump(tester);
+    // 저장하는 사이 없어짐
+    await _tap(tester, findKr('고르기'));
+    await _tap(tester, _tile('큐티'));
+    _repo.wait = Completer();
+    await tester.tap(findKr('모든 반에 저장'));
+    await tester.pump();
+    await cut(8);
+    await tester.pump();
+    _repo.wait!.complete();
+    _repo.wait = null;
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(_sheet, findsNothing);
+    expect(findKr('모든 반에 저장했어요'), findsOneWidget);
+
+    // 고른 뒤 없어지면 그 칸은 저장할 것에서 빠짐
+    await cut(12);
+    await tester.pumpAndSettle();
+    await _tap(tester, findKr('고르기'));
+    await _tap(tester, _tile('셀가족모임'));
+    await cut(8);
+    await tester.pumpAndSettle();
+    final saves = _repo.saves;
+    await _tap(tester, find.byTooltip('닫기'));
+    expect(findKr('저장할까요?'), findsNothing);
+    expect(_sheet, findsNothing);
+    expect(_repo.saves, saves);
+  });
+
+  testWidgets('보여 줄 주가 하나도 없으면 저장 단추를 막고 닫기는 됨', (tester) async {
+    await _pump(tester);
+    await _tap(tester, findKr('고르기'));
+    await _tap(tester, _tile('큐티'));
+    for (final c in _courses) {
+      await CourseRepository(_db).save(c.copyWith(weeks: const []));
+    }
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<FilledButton>(find.descendant(of: _sheet, matching: find.byType(FilledButton))).onPressed,
+      isNull,
+    );
+    await _tap(tester, find.byTooltip('닫기'));
+    expect(_sheet, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('나중에 더한 반: 켜진 것으로 보이고, 다시 누르지 않고 저장하면 그 반도. 취소는 그 반만', (tester) async {
+    for (final id in ['tue', 'thu']) {
+      await _db.doc('courses/$id').update({'na.2026-11-08.qt.main': true, 'na.2026-11-15.verse.main': true});
+    }
+    await _pump(tester);
+    await _tap(tester, findKr('고르기'));
+    expect(_chosenTiles, findsOneWidget);
+    // 사람이 바꾼 것이 아니라 닫을 때 묻지 않아요
+    await _tap(tester, find.byTooltip('닫기'));
+    expect(_sheet, findsNothing);
+    expect(findKr('저장할까요?'), findsNothing);
+
+    await _tap(tester, findKr('고르기'));
+    await _tap(tester, findKr('모든 반에 저장'));
+    expect(_sheet, findsNothing);
+    // 보지 않은 다음 주는 그대로
+    expect(await _saved('sat'), {_cell('qt', 'main')});
+    await tester.tap(find.text('실행 취소'));
+    await tester.pumpAndSettle();
+    expect(await _saved('sat'), isEmpty);
+    expect(await _saved('tue'), contains(_cell('qt', 'main')));
+
+    // 끄면 켜진 반에서 모두 꺼지고, 남은 반을 켜지 않아요
+    await _tap(tester, findKr('고르기'));
+    await _tap(tester, _tile('큐티'));
+    await _tap(tester, findKr('모든 반에 저장'));
+    for (final c in _courses) {
+      expect(await _saved(c.id), isNot(contains(_cell('qt', 'main'))));
+    }
+  });
+
+  for (final how in ['닫기', '저장', '바로 다시 저장']) {
+    testWidgets('시간이 지나 실패로 보인 뒤 저장됐으면 저장된 것으로 알리고 실행 취소: $how', (tester) async {
+      final late = _repo.late = Completer();
+      await _pump(tester);
+      await _tap(tester, findKr('고르기'));
+      await _tap(tester, _tile('큐티'));
+      await _tap(tester, findKr('모든 반에 저장'));
+      expect(findKr('저장하지 못했어요'), findsOneWidget);
+      _repo.late = null;
+      late.complete();
+      if (how == '바로 다시 저장') {
+        // 아직 화면에 돌아오기 전에 눌러 서버에는 바꿀 것이 없어요
+        await tester.tap(find.text('다시 저장'));
+        await tester.pumpAndSettle();
+      } else {
+        await tester.pumpAndSettle();
+        expect(await _saved('tue'), {_cell('qt', 'main')});
+        expect(findKr('저장하지 못했어요'), findsNothing);
+        await _tap(tester, how == '닫기' ? find.byTooltip('닫기') : findKr('모든 반에 저장'));
+        expect(findKr('저장할까요?'), findsNothing);
+        expect(_repo.saves, 1);
+      }
+      expect(_sheet, findsNothing);
+      expect(findKr('모든 반에 저장했어요'), findsOneWidget);
+      await tester.tap(find.text('실행 취소'));
+      await tester.pumpAndSettle();
+      for (final c in _courses) {
+        expect(await _saved(c.id), isEmpty);
+      }
+    });
+  }
+
+  testWidgets('뒤늦게 저장된 것 위에 더 고르고 저장 안 함: 저장된 것만 알리고 되돌림', (tester) async {
+    final late = _repo.late = Completer();
+    await _pump(tester);
+    await _tap(tester, findKr('고르기'));
+    await _tap(tester, _tile('큐티'));
+    await _tap(tester, findKr('모든 반에 저장'));
+    _repo.late = null;
+    late.complete();
+    await tester.pumpAndSettle();
+    await _tap(tester, _tile('셀가족모임'));
+    await _tap(tester, find.byTooltip('닫기'));
+    await _tap(tester, find.text('저장 안 함'));
+    expect(_sheet, findsNothing);
+    expect(await _saved('tue'), {_cell('qt', 'main')});
+    await tester.tap(find.text('실행 취소'));
+    await tester.pumpAndSettle();
+    expect(await _saved('tue'), isEmpty);
   });
 
   testWidgets('인터넷 없음: 고르기와 저장은 막고 주 넘기기와 닫기는 됨', (tester) async {

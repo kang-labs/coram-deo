@@ -17,6 +17,7 @@ import 'package:coram_deo/features/roster/logic/roster_providers.dart';
 import 'package:coram_deo/features/score/logic/score_math.dart';
 import 'package:coram_deo/features/staff/logic/class_book.dart';
 import 'package:coram_deo/features/vacation/logic/vacation_providers.dart';
+import 'package:coram_deo/features/week/logic/week_math.dart';
 import 'package:excel/excel.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,7 +73,7 @@ void main() {
       }
     });
 
-    test('휴강으로 한 주 밀린 반도 날짜로 찾고, 그 주간에 훈련 주가 없는 반은 빠짐', () {
+    test('휴강으로 한 주 밀린 반도 날짜로 찾고, 그 주간에 훈련 주가 없는 반에는 안 보임', () {
       final weeks = [..._tue.weeks];
       // 5주(10/6)부터 한 주씩 밀림
       for (var i = 4; i < weeks.length; i++) {
@@ -82,7 +83,10 @@ void main() {
       expect(late.isNa(9, 'festival', 'review'), isTrue);
       expect(late.isNa(10, 'festival', 'review'), isFalse);
       expect(late.weekOfSunday('2026-10-04'), isNull);
-      expect(late.hasNaSlot(_cell('2026-10-04', 'qt')), isFalse);
+      // 저장은 항목·칸만 보고(나중에 날짜가 생겨도 적용되게), 보여 줄 때 날짜로 걸러요
+      expect(late.hasNaPart(_cell('2026-10-04', 'qt')), isTrue);
+      expect(late.hasNaPart(_cell('2026-10-04', '없는 항목')), isFalse);
+      expect(late.copyWith(na: {_cell('2026-10-04', 'qt')}).naCells, isEmpty);
       // 표에는 많은 쪽 주차 번호
       final board = NaBoard([late, _thu, _sat]);
       expect(board.weeks.firstWhere((w) => w.sunday == _sunday).number, 10);
@@ -108,6 +112,70 @@ void main() {
     });
   });
 
+  group('이번 주간과 다음 주', () {
+    /// 11/8 주간(10주)부터 [days]일 밀린 반
+    Course skip(Course c, int days) {
+      final weeks = [...c.weeks];
+      for (var i = 9; i < weeks.length; i++) {
+        weeks[i] = c.weeks[i].copyWith(date: ymdAfter(c.weeks[i].date, days));
+      }
+      return c.copyWith(weeks: weeks);
+    }
+
+    test('모든 반이 쉬는 주: 전 주에 그다음 훈련 주를 미리 정하고, 쉬는 주에는 카드도 다음 훈련 주', () {
+      for (final days in [7, 14]) {
+        final board = NaBoard([
+          for (final c in [_tue, _thu, _sat]) skip(c, days),
+        ]);
+        final next = days == 7 ? '2026-11-15' : '2026-11-22';
+        final before = DateTime.utc(2026, 11, 4);
+        expect(board.currentSunday(before), '2026-11-01');
+        expect(board.lastSunday(before), days == 7 ? '2026-11-15' : next);
+        expect(board.forWeek(10, before)!.sunday, next);
+        expect(board.forWeek(11, before), isNull);
+        final off = DateTime.utc(2026, 11, 11);
+        expect((board.currentSunday(off), board.forWeek(null, off)!.number), (next, 10));
+        for (final c in board.courses) {
+          expect(currentWeekIndex(c.classDates, off)! + 1, 10);
+        }
+        expect(board.lastSunday(off), next);
+      }
+    });
+
+    test('카드 주차는 늘 반 카드 가운데 가장 이른 주', () {
+      for (final courses in [
+        [_tue, _thu, _sat],
+        [_tue, _thu],
+        [
+          for (final c in [_tue, _thu]) skip(c, 7),
+        ],
+      ]) {
+        final board = NaBoard(courses);
+        for (var i = 0; i < 120; i++) {
+          final today = DateTime.utc(2026, 8, 20 + i);
+          final shown = [for (final c in courses) currentWeekIndex(c.classDates, today)! + 1]..sort();
+          expect(board.forWeek(null, today)?.number, shown.first, reason: '$today');
+        }
+      }
+    });
+
+    test('마지막으로 정할 수 있는 주간: 달력의 이번 주일 + 7일, 학기 전에는 첫 주간 + 7일', () {
+      final board = NaBoard([_tue, _thu]);
+      // 금요일이라 카드는 벌써 다음 주간이지만 한계는 그대로
+      expect(board.currentSunday(DateTime.utc(2026, 11, 13)), '2026-11-15');
+      expect(board.lastSunday(DateTime.utc(2026, 11, 13)), '2026-11-15');
+      expect(board.lastSunday(DateTime.utc(2026, 11, 15)), '2026-11-22');
+      expect(board.lastSunday(DateTime.utc(2026, 8, 1)), '2026-09-13');
+    });
+
+    test('반마다 주간이 갈려도 고른 주차와 카드의 주차가 같음', () {
+      final board = NaBoard([_tue, skip(_thu, 7), skip(_sat, 7)]);
+      for (var w = 1; w <= 11; w++) {
+        expect(board.forWeek(w, DateTime.utc(2026, 11, 18))!.number, w);
+      }
+    });
+  });
+
   group('반마다 다른 항목', () {
     const extra = ItemDef(
       id: 'extra',
@@ -124,6 +192,14 @@ void main() {
       expect(week.parts.map((p) => p.title), containsAll(['훈련 출석', '큐티', '특강']));
       expect(week.parts.map((p) => (p.itemId, p.partId)).toSet().length, week.parts.length);
       expect(week.chosen, {_cell(_sunday, 'extra')});
+      // 그 칸이 있는 반은 다 켜져서 남은 반이 없어요
+      expect(week.partial, isEmpty);
+      final some = NaBoard([
+        _tue.copyWith(na: {_cell(_sunday, 'attend', 'att')}),
+        small,
+      ]).weeks.firstWhere((w) => w.sunday == _sunday);
+      expect(some.chosen, some.partial);
+      expect(some.partial, {_cell(_sunday, 'attend', 'att')});
     });
 
     test('그 칸이 있는 반에만 저장', () async {
@@ -318,6 +394,28 @@ void main() {
       await repo.undo(off);
       expect((await read('thu')).na, {review});
       expect(on.single.cid, 'thu');
+    });
+
+    test('그 주간 날짜가 없는 반에도 적어 두어, 나중에 날짜를 넣으면 적용됨. 되돌리면 함께 지움', () async {
+      final weeks = [..._thu.weeks];
+      weeks[_week - 1] = weeks[_week - 1].copyWith(date: '');
+      final courses = CourseRepository(db);
+      await courses.save(_thu.copyWith(weeks: weeks));
+      final done = await repo.save(ids, {review: true});
+      expect(done.length, 3);
+      expect((await read('thu')).naCells, isEmpty);
+      await courses.save((await read('thu')).copyWith(weeks: _thu.weeks));
+      expect((await read('thu')).isNa(_week, 'festival', 'review'), isTrue);
+      await repo.undo(done);
+      expect((await read('thu')).na, isEmpty);
+    });
+
+    test('보내기 바로 전에 바꿀 칸을 알림', () async {
+      await repo.save(['tue'], {review: true});
+      List<NaChange>? sent;
+      final done = await repo.save(ids, {review: true}, onTry: (x) => sent = x);
+      expect(sent, done);
+      expect(done.map((c) => c.cid), ['thu', 'sat']);
     });
 
     test('한 반이라도 못 읽으면 하나도 저장 안 함', () async {
