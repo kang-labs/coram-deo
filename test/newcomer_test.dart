@@ -453,6 +453,30 @@ void main() {
     expect(await repo.pick('a', id, 'p', 'A'), 'A');
   });
 
+  test('이름 바꾸기 창을 연 뒤 남이 시작한 글자 묻기는 저장해도 그대로', () async {
+    await up('p', '김철수');
+    await up('q', '김철수');
+    final id = NameLetters.idOf('김철수');
+    // 창을 연 뒤에 들어온 n에게도 다른 양육국이 물음
+    final docs = await roster.fetchDocs('a');
+    await up('n', '김철수');
+    await roster.askLetters('a', ['p', 'q', 'n']);
+    await roster.rename('a', docs, {docs.firstWhere((d) => d.uid == 'p'): '김철수C'});
+    expect((await NameLetterRepository(db).fetch('a', id)).picks, {'p': 'C', 'q': '', 'n': ''});
+  });
+
+  test('이름 바꾸기 창을 연 뒤 남이 다른 이름에서 옮겨 온 사람에게 물었어도 저장하면 그대로', () async {
+    await up('p', '김철수');
+    await up('q', '이순신');
+    final docs = await roster.fetchDocs('a');
+    final now = await roster.fetchDocs('a');
+    await roster.rename('a', now, {now.firstWhere((d) => d.uid == 'q'): '김철수'});
+    await roster.askLetters('a', ['p', 'q']);
+    await roster.rename('a', docs, {docs.firstWhere((d) => d.uid == 'p'): '김철수C'});
+    final picks = (await NameLetterRepository(db).fetch('a', NameLetters.idOf('김철수'))).picks;
+    expect(picks, {'p': 'C', 'q': ''});
+  });
+
   test('남이 쓰는 글자를 고르면 LetterTaken (웹에서도 알아봐요)', () async {
     await up('p', '김철수');
     await up('q', '김철수');

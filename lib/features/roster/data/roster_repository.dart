@@ -557,27 +557,42 @@ class RosterRepository {
     Iterable<String> unconfirm = const [],
   }) async {
     final rollOn = (confirm.isNotEmpty || unconfirm.isNotEmpty) && await _roll.isOn();
-    final changed = <String, Member>{};
-    final undo = <Member, String>{};
-    for (final MapEntry(key: m, value: typed) in names.entries) {
-      final name = typed.trim();
-      if (name == m.name) continue;
-      changed[m.uid] = m.renamed(StaffName.next(name, m.rawName, m.staffName));
-      undo[changed[m.uid]!] = m.name;
-    }
-    final after = [for (final d in docs) changed[d.uid] ?? d];
-    // 본인이 고르는 창에서 비운 글자는 다시 고를 수 있고, 새로 쓴 글자는 못 고르게
-    final ids = {
-      if (changed.isNotEmpty)
-        for (final m in [...changed.values, ...names.keys]) NameLetters.idOf(m.name),
+    final typed = {
+      for (final MapEntry(key: m, value: name) in names.entries)
+        if (name.trim() != m.name) m: name.trim(),
     };
-    // 그사이 본인이 고른 글자를 덮지 않게 글자 문서는 transaction 안에서 읽어요
-    await _db.runTransaction((tx) async {
-      final letters = <String, NameLetters>{};
+    // 창을 연 사이 남이 이름을 바꾸거나 글자를 물었을 수 있어서, 바꿀 사람과 글자 문서의 사람은 transaction 안에서 다시 읽어요
+    return _db.runTransaction((tx) async {
+      final now = {for (final d in docs) d.uid: d};
+      final changed = <String, Member>{};
+      final undo = <Member, String>{};
+      for (final MapEntry(key: seen, value: name) in typed.entries) {
+        final m = await _readMember(tx, cid, seen.uid) ?? seen;
+        now[m.uid] = m;
+        changed[m.uid] = m.renamed(StaffName.next(name, m.rawName, m.staffName));
+        undo[changed[m.uid]!] = m.name;
+      }
+      // 본인이 고르는 창에서 비운 글자는 다시 고를 수 있고, 새로 쓴 글자는 못 고르게
+      final ids = {
+        if (changed.isNotEmpty)
+          for (final name in [...typed.values, ...undo.values, for (final m in names.keys) m.name])
+            NameLetters.idOf(name),
+      };
+      final before = <String, NameLetters>{};
       for (final id in ids) {
         final doc = await tx.get(_names(cid).doc(id));
-        if (doc.exists) letters[id] = _letters(id, NameLetters.fromMap(doc.data()), after, fresh: changed.keys.toSet());
+        if (doc.exists) before[id] = NameLetters.fromMap(doc.data());
       }
+      final asked = {for (final l in before.values) ...l.picks.keys}.difference(changed.keys.toSet());
+      for (final uid in asked) {
+        final m = await _readMember(tx, cid, uid);
+        m == null ? now.remove(uid) : now[uid] = m;
+      }
+      final after = {...now, ...changed}.values.toList();
+      final letters = {
+        for (final MapEntry(key: id, value: l) in before.entries)
+          id: _letters(id, l, after, fresh: changed.keys.toSet()),
+      };
       final batch = TxBatch(tx);
       for (final m in changed.values) {
         final id = NameLetters.idOf(m.name), given = m.staffName!;
@@ -598,8 +613,15 @@ class RosterRepository {
         if (confirm.isNotEmpty) _roll.addTo(batch, confirm);
         if (unconfirm.isNotEmpty) _roll.removeFrom(batch, unconfirm);
       }
+      return (docs: after, names: undo);
     });
-    return (docs: after, names: undo);
+  }
+
+  /// transaction 안에서 지금 서버의 사람 한 명 읽기. 반에 없으면 null.
+  Future<Member?> _readMember(Transaction tx, String cid, String uid) async {
+    final doc = (await tx.get(_course(cid).collection('members').doc(uid))).data();
+    final fixes = (await tx.get(_fixes(cid).doc(uid))).data();
+    return doc == null ? null : Member.fromDoc(uid, doc, _staffFixes(fixes));
   }
 
   /// 글자 문서를 지금 이름들([docs])에 맞춰요. [fresh] = 이름이 막 바뀐 폰(고른 글자도 새로), [ask] = 새로 물을 폰.
@@ -750,15 +772,9 @@ class RosterRepository {
   /// 그사이 빠진 사람이 있으면 아무것도 안 바꾸고 false
   Future<bool> _giveBack(Transaction tx, String cid, String toUid, List<String> fromUids, bool rollOn) async {
     final members = _course(cid).collection('members');
-    Future<Member?> read(String uid) async {
-      final doc = (await tx.get(members.doc(uid))).data();
-      final fixes = (await tx.get(_fixes(cid).doc(uid))).data();
-      return doc == null ? null : Member.fromDoc(uid, doc, _staffFixes(fixes));
-    }
-
     // transaction은 다 읽은 다음에 써야 해요
-    final to = await read(toUid);
-    final from = [for (final u in fromUids) ?await read(u)];
+    final to = await _readMember(tx, cid, toUid);
+    final from = [for (final u in fromUids) ?await _readMember(tx, cid, u)];
     if (to == null || from.length != fromUids.length) return false;
     final box = await tx.get(_restore(cid, toUid));
     var merged = CourseRecord.empty;
