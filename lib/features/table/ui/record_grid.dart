@@ -385,7 +385,8 @@ class RecordCellView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    if (type.isDaily) {
+    // 요일 칸도 해당 없는 주는 아래에서 점으로
+    if (type.isDaily && entry.value != MarkValue.dot.code) {
       final text = dailyCellText(entry.value, started: started);
       return Text(
         text,

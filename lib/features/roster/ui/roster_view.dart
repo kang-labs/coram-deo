@@ -129,8 +129,9 @@ class _RosterViewState extends ConsumerState<RosterView> {
     );
   }
 
-  /// 양육국이 고친 칸은 모서리에 연필
-  Widget _marked(Member m, ItemDef item, PartDef part, Widget child) => m.fixes.at(_week + 1, item.id, part.id) == null
+  /// 양육국이 고친 칸은 모서리에 연필 (해당 없는 칸은 점만)
+  Widget _marked(Member m, ItemDef item, PartDef part, Widget child) =>
+      m.fixes.at(_week + 1, item.id, part.id) == null || _c.isNa(_week + 1, item.id, part.id)
       ? child
       : Stack(
           alignment: Alignment.center,
@@ -187,7 +188,7 @@ class _RosterViewState extends ConsumerState<RosterView> {
             style: TextStyle(fontSize: metrics.dailyFont - 1, fontWeight: FontWeight.w700),
           );
         }
-        final entry = m.shown.entry(_week + 1, item.id, part.id);
+        final entry = m.shownIn(_c).entry(_week + 1, item.id, part.id);
         final cell = _marked(
           m,
           item,

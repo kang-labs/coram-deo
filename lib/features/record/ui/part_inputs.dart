@@ -95,6 +95,13 @@ class PartInput extends StatelessWidget {
     // 양육국이 고친 칸은 값만 보여 주고 못 바꿔요
     final input = Consumer(
       builder: (context, r, child) {
+        // 모든 반에서 해당 없는 칸은 적은 값이 있어도 '해당 없음'만 보여요
+        if (r.watch(naCellProvider((ref.week, ref.itemId, ref.partId)))) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [labelText, const SizedBox(height: 8), const NaLabel()],
+          );
+        }
         final locked = r.watch(myFixesProvider.select((f) => f.at(ref.week, ref.itemId, ref.partId) != null));
         if (!locked) return child!;
         return Column(

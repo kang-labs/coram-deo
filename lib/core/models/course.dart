@@ -3,8 +3,10 @@ import 'package:flutter/foundation.dart';
 
 import '../dates.dart';
 import 'course_defaults.dart' show legacyPartId;
+import 'na_cells.dart';
 import 'program.dart';
 
+export 'na_cells.dart';
 export 'program.dart';
 
 // ── 서버 값 읽기 도우미 ──
@@ -411,6 +413,7 @@ class Course {
     this.extras = const [],
     this.items = const [],
     this.guide = '',
+    this.na = const {},
     this.updatedAt,
   });
 
@@ -468,6 +471,9 @@ class Course {
 
   /// 기록요령 글
   final String guide;
+
+  /// 양육국이 정한 '해당 없는 항목' (서버 `na`). 옛 앱은 이 값을 몰라요. 반 편집은 이 값을 저장하지 않아요.
+  final Set<NaCell> na;
   final DateTime? updatedAt;
 
   /// 주차별 훈련 날짜 (형식이 틀린 주는 null). 반 하나에 한 번만 계산해 둬요.
@@ -517,6 +523,7 @@ class Course {
       extras: list('extras', ExtraRow.fromMap),
       items: list('items', ItemDef.fromMap),
       guide: _str(m['guide']),
+      na: naFromMap(m['na']),
       updatedAt: u is Timestamp ? u.toDate() : (u is DateTime ? u : null),
     );
   }
@@ -543,6 +550,7 @@ class Course {
     'extras': [for (final e in extras) e.toMap()],
     'items': [for (final i in items) i.toMap()],
     'guide': guide,
+    if (na.isNotEmpty) 'na': naToMap(na),
   };
 
   Course copyWith({
@@ -565,6 +573,7 @@ class Course {
     List<ExtraRow>? extras,
     List<ItemDef>? items,
     String? guide,
+    Set<NaCell>? na,
   }) => Course(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -585,6 +594,7 @@ class Course {
     extras: extras ?? this.extras,
     items: items ?? this.items,
     guide: guide ?? this.guide,
+    na: na ?? this.na,
     updatedAt: updatedAt,
   );
 
@@ -610,6 +620,7 @@ class Course {
       listEquals(other.extras, extras) &&
       listEquals(other.items, items) &&
       other.guide == guide &&
+      setEquals(other.na, na) &&
       other.updatedAt == updatedAt;
 
   @override
@@ -633,6 +644,6 @@ class Course {
     Object.hashAll(extras),
     Object.hashAll(items),
     guide,
-    updatedAt,
+    Object.hash(Object.hashAllUnordered(na), updatedAt),
   );
 }

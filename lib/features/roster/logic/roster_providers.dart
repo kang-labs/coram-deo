@@ -48,7 +48,7 @@ final memberSyncProvider = Provider<void>((ref) {
   final cid = ref.watch(selectedCourseIdProvider);
   final name = ref.watch(myNameProvider);
   // 양육국이 고친 칸까지 넣어 올려요 (서버 원본의 고친 값을 옛 값으로 되돌리지 않게)
-  final record = ref.watch(shownRecordProvider);
+  final record = ref.watch(fixedRecordProvider);
   if (!_firebaseReady || cid == null || name.isEmpty) return;
   final device = collectDeviceKind ? DeviceKind.current : null;
   // 기기 종류도 넣어서, 새 버전으로 바꾼 폰은 한 번 다시 올려 기기 종류가 채워져요
@@ -140,9 +140,27 @@ final nameLetterRepositoryProvider = Provider<NameLetterRepository>(
   (ref) => NameLetterRepository(ref.watch(firestoreProvider)),
 );
 
-/// 화면에 보여 줄 내 기록: 내가 체크한 값 위에 양육국이 고친 칸을 겹친 것
-final shownRecordProvider = Provider<CourseRecord>(
+/// 내가 체크한 값 위에 양육국이 고친 칸을 겹친 것. 서버에 올리는 값이라 '해당 없음'은 넣지 않아요.
+final fixedRecordProvider = Provider<CourseRecord>(
   (ref) => ref.watch(myFixesProvider).applyTo(ref.watch(courseRecordProvider)),
+);
+
+/// 지금 고른 반. 반을 막 바꿔 이전 반이 남아 있는 동안은 null.
+final _myCourseProvider = Provider<Course?>((ref) {
+  final course = ref.watch(currentCourseProvider).valueOrNull;
+  return course?.id == ref.watch(selectedCourseIdProvider) ? course : null;
+});
+
+/// 화면에 보여 줄 내 기록: [fixedRecordProvider] 위에 '해당 없는 항목'까지 겹친 것
+final shownRecordProvider = Provider<CourseRecord>((ref) {
+  final record = ref.watch(fixedRecordProvider);
+  final course = ref.watch(_myCourseProvider);
+  return course == null ? record : record.withNa(course);
+});
+
+/// 내 반의 그 칸이 해당 없음인지. 이런 칸은 '해당 없음'만 보이고 체크할 수 없어요.
+final naCellProvider = Provider.autoDispose.family<bool, CellRef>(
+  (ref, cell) => ref.watch(_myCourseProvider.select((c) => c?.isNa(cell.$1, cell.$2, cell.$3) ?? false)),
 );
 
 /// [next] 반으로 바꿀 때: 떠나는 반 출석부에서 내 이름을 빼요(두 반에서 결석으로 세지 않게).

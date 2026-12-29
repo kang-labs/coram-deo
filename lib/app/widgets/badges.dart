@@ -67,6 +67,64 @@ class TinyBadge extends StatelessWidget {
   }
 }
 
+/// 앞에 점이 붙은 글 ('· 해당 없음', 정한 항목). 글이 두 줄이면 점은 첫 줄에 맞춰요.
+class DotLabel extends StatelessWidget {
+  const DotLabel(this.text, {super.key, required this.style, this.dotColor, this.gap = 7});
+
+  final String text;
+  final TextStyle style;
+
+  /// 없으면 글자 색
+  final Color? dotColor;
+  final double gap;
+
+  static const _dot = 7.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final merged = DefaultTextStyle.of(context).style.merge(style);
+    final line = MediaQuery.textScalerOf(context).scale(merged.fontSize!) * (merged.height ?? 1.4);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: EdgeInsets.only(top: (line - _dot) / 2, right: gap),
+          child: SizedBox.square(
+            dimension: _dot,
+            child: DecoratedBox(
+              decoration: BoxDecoration(color: dotColor ?? style.color, shape: BoxShape.circle),
+            ),
+          ),
+        ),
+        Flexible(child: KeepAllText(text, style: style)),
+      ],
+    );
+  }
+}
+
+/// 양육국이 정한 '해당 없음' 표시 (체크 칸, 고치기 창, 반 현황이 같은 모양)
+class NaLabel extends StatelessWidget {
+  const NaLabel({super.key, this.color, this.fontSize = 15, this.gap = 8});
+
+  /// 없으면 흐린 글자 색
+  final Color? color;
+  final double fontSize;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) => DotLabel(
+    '해당 없음',
+    gap: gap,
+    style: TextStyle(
+      fontSize: fontSize,
+      fontWeight: FontWeight.w700,
+      height: 1.35,
+      color: color ?? context.palette.inkSoft,
+    ),
+  );
+}
+
 /// 보조 설명 글씨 (흐린 색 본문)
 class MutedText extends StatelessWidget {
   const MutedText(this.text, {super.key, this.textAlign, this.style, this.keepWords = false});

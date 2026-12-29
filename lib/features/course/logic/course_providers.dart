@@ -151,14 +151,14 @@ final pastBooksProvider = Provider.autoDispose<List<PastBook>>((ref) {
     for (final id in store.recordCourseIds())
       if (id != current)
         if (store.snapshot(id) ?? server[id] case final course?)
-          (course: course, record: store.fixes(id).applyTo(store.record(id)), justEnded: false),
+          (course: course, record: store.fixes(id).applyTo(store.record(id)).withNa(course), justEnded: false),
   ];
   if (vacation && current != null) {
-    // 양육국이 채워 준 칸만 있어도 보여요
+    // 양육국이 채워 준 칸만 있어도 보여요. 비었는지는 '해당 없음'을 겹치기 전에 봐요.
     final record = store.fixes(current).applyTo(ref.watch(courseRecordProvider));
     if (!record.isEmpty) {
       if (store.snapshot(current) ?? server[current] case final course?) {
-        books.add((course: course, record: record, justEnded: true));
+        books.add((course: course, record: record.withNa(course), justEnded: true));
       }
     }
   }

@@ -55,11 +55,11 @@ List<List<CellValue?>> _week(ClassBook b, int week, DateTime today) {
       for (final p in i.parts) (i, p),
   ];
   CellValue? cell(Member m, ItemDef i, PartDef p) {
-    final value = m.shown.value(week, i.id, p.id);
+    final value = m.shownIn(c).value(week, i.id, p.id);
     final text = cellText(p, value, started: started);
     final number = int.tryParse(text);
     if (number != null) return IntCellValue(number);
-    final note = m.shown.note(week, i.id, p.id);
+    final note = m.shownIn(c).note(week, i.id, p.id);
     return _text(note == null ? text : '$text ($note)');
   }
 

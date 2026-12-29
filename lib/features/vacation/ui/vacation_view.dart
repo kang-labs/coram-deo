@@ -96,7 +96,8 @@ class _SummaryCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final record = ref.watch(shownRecordProvider);
-    final empty = record.isEmpty;
+    // 양육국이 정한 '해당 없음'만 있으면 체크한 것이 없는 거예요
+    final empty = ref.watch(fixedRecordProvider.select((r) => r.isEmpty));
     final at = empty ? null : myAttendance(course, record);
     final align = empty ? TextAlign.center : TextAlign.start;
     return SoftCard(

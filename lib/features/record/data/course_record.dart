@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 
-import '../../../core/models/course.dart' show Course, MarkValue, PartType;
+import '../../../core/models/course.dart' show Course, CourseNa, MarkValue, PartType;
 import '../../../core/models/course_defaults.dart' show legacyPartId;
 
 /// 반 하나의 내 체크 기록 (폰에 저장, 반장·총무용 사본은 서버 members에도). 주차(1부터) → 항목 id → 칸 id → 값.
@@ -65,6 +65,16 @@ class CourseRecord {
     }
     if (items.isEmpty) weeks.remove(week);
     return CourseRecord(Map.unmodifiable(weeks));
+  }
+
+  /// 양육국이 정한 '해당 없는 항목'을 겹친 기록 (화면·점수·엑셀이 보는 값). 사유 없는 `"dot"`이 돼요.
+  /// 보여 줄 때와 계산할 때만 써요. 폰에 저장하거나 서버에 올리는 기록에는 겹치지 않아서, 되돌리면 적은 값이 그대로 보여요.
+  CourseRecord withNa(Course course) {
+    var r = this;
+    for (final (week, item, part) in course.naCells) {
+      r = r.withValue(week, item, part, MarkValue.dot.code);
+    }
+    return r;
   }
 
   bool get isEmpty => _weeks.isEmpty;

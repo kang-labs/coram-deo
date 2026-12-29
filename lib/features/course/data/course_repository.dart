@@ -86,9 +86,12 @@ class CourseRepository {
   /// 새 반 id (Firestore 자동 id)
   String newId() => _col.doc().id;
 
-  /// 반장·총무는 빼고 저장해요. 편집하는 사이 다른 사람이 정한 반장을 옛 값으로 되돌리지 않게요(saveLeaders만 바꿔요).
+  /// 반장·총무와 '해당 없는 항목'은 빼고 저장해요. 편집하는 사이 다른 사람이 정한 것을 옛 값으로 되돌리지 않게요
+  /// (saveLeaders와 NaRepository만 바꿔요).
   Future<void> save(Course course) => _col.doc(course.id).set({
-    ...course.toMap()..remove('leaders'),
+    ...course.toMap()
+      ..remove('leaders')
+      ..remove('na'),
     'updatedAt': FieldValue.serverTimestamp(),
   }, SetOptions(merge: true));
 
@@ -178,5 +181,6 @@ Course nextSemesterCopy(Course c, {required String id, required int semester}) {
     visible: false,
     weeks: weeks,
     extras: [for (final e in c.extras) e.copyWith(date: '')],
+    na: const {},
   );
 }

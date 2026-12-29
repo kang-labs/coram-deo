@@ -32,7 +32,7 @@ Future<void> showFixSheet(
 
 /// 칸 값을 엑셀 글로
 String cellText(PartDef part, Object? value, {bool started = false}) => switch (part.type) {
-  PartType.days => dailyCellText(value, started: started),
+  PartType.days when value != MarkValue.dot.code => dailyCellText(value, started: started),
   _ when value is int => '$value',
   _ => MarkValue.fromCode(value)?.symbol ?? '',
 };
@@ -119,17 +119,29 @@ class _FixSheetState extends ConsumerState<_FixSheet> {
   @override
   Widget build(BuildContext context) {
     final m = widget.member, item = widget.item, part = widget.part;
+    final head = [
+      Text('${m.name} 님', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+      const SizedBox(height: 4),
+      MutedText('${widget.week}주차 ${partTitle(item, part)}'),
+    ];
+    const padding = EdgeInsets.fromLTRB(AppLayout.sidePadding, 0, AppLayout.sidePadding, 16);
+    // 모든 반에서 해당 없는 칸은 한 사람만 고칠 수 없어요
+    if (widget.course.isNa(widget.week, item.id, part.id)) {
+      return ListView(
+        shrinkWrap: true,
+        padding: padding,
+        children: [...head, const SizedBox(height: 16), const NaLabel()],
+      );
+    }
     final repo = ref.read(adminRosterRepositoryProvider);
     final fix = m.fixes.at(widget.week, item.id, part.id);
     final before = fix == null ? m.record.raw(widget.week, item.id, part.id) : fix.old;
     final note = before is Map ? before['note'] : null;
     return ListView(
       shrinkWrap: true,
-      padding: const EdgeInsets.fromLTRB(AppLayout.sidePadding, 0, AppLayout.sidePadding, 16),
+      padding: padding,
       children: [
-        Text('${m.name} 님', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-        const SizedBox(height: 4),
-        MutedText('${widget.week}주차 ${partTitle(item, part)}'),
+        ...head,
         const SizedBox(height: 8),
         MutedText('본인이 적은 값: ${_words(before)}${note == null ? '' : ' ($note)'}'),
         if (fix != null)

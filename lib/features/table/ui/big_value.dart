@@ -80,7 +80,8 @@ class BigValue extends ConsumerWidget {
       if (text.isNotEmpty) return Text(text, style: big(p.ink));
       // 숫자가 아니면 예전에 ○/X/·로 체크한 값이라 아래에서 그대로 그려요
     }
-    if (!part.type.isDaily) {
+    // 요일 칸도 해당 없는 주는 점으로
+    if (!part.type.isDaily || value == MarkValue.dot.code) {
       final mark = MarkValue.fromCode(value);
       if (mark == null) return dash;
       return box(

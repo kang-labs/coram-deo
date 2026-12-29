@@ -45,7 +45,7 @@ class Member {
   /// 양육국이 '다른 사람'이라고 해서 본인에게 글자를 묻는 문서([NameLetters.idOf]). 이런 폰은 이름이 같아도 합치지 않아요.
   final String? ask;
 
-  /// 서버 원본. 화면·점수·엑셀은 [shown]을 봐요(옛 버전 앱이 다시 올렸을 때도 고친 값이 보이게).
+  /// 서버 원본. 화면·점수·엑셀은 [shownIn]을 봐요(옛 버전 앱이 다시 올렸을 때도 고친 값이 보이게).
   final CourseRecord record;
 
   /// 양육국이 고친 칸
@@ -55,6 +55,18 @@ class Member {
   CourseRecord get shown => fixes.isEmpty ? record : _shownCache[this] ??= fixes.applyTo(record);
 
   static final _shownCache = Expando<CourseRecord>('shown');
+
+  /// [course] 출석부에 보여 줄 기록: [shown]에 '해당 없는 항목'까지 겹친 것. 화면·점수·엑셀은 이것을 봐요.
+  CourseRecord shownIn(Course course) {
+    if (course.na.isEmpty) return shown;
+    final cached = _shownInCache[this];
+    if (cached != null && identical(cached.$1, course)) return cached.$2;
+    final record = shown.withNa(course);
+    _shownInCache[this] = (course, record);
+    return record;
+  }
+
+  static final _shownInCache = Expando<(Course, CourseRecord)>('shownIn');
 
   final DateTime? updatedAt;
 

@@ -18,7 +18,8 @@ typedef ClassScores = ({CourseTemplate template, Map<String, Map<int, ScoreChang
 typedef ClassBook = ({Course course, List<Member> members, ClassScores scores});
 
 extension ClassBookScore on ClassBook {
-  WeekScore week(Member m, int week, DateTime today) => countWeek(course, scores.template, m.shown, week, today);
+  WeekScore week(Member m, int week, DateTime today) =>
+      countWeek(course, scores.template, m.shownIn(course), week, today);
 
   ScoreChange? change(Member m, int week) => scores.changes[m.uid]?[week];
 
@@ -125,21 +126,27 @@ final classScoresProvider = Provider.autoDispose.family<AsyncValue<ClassScores>,
   return null;
 }
 
-/// 그 주 출석을 아직 안 적은 사람들. 휴강, 날짜 없음, 시작 전 주는 비어요.
+/// 그 주 출석을 아직 안 적은 사람들. 휴강, 날짜 없음, 시작 전 주와 출석이 해당 없는 주는 비어요.
 List<Member> unregistered(Course c, List<Member> members, int week, DateTime today) {
   final at = attendPart(c);
   if (at == null || WeekPhase.of(c.weeks[week - 1], today) == WeekPhase.none) return const [];
   return [
     for (final m in members)
-      if (m.shown.value(week, at.$1.id, at.$2.id) == null) m,
+      if (m.shownIn(c).value(week, at.$1.id, at.$2.id) == null) m,
   ];
 }
 
-/// 그 주 출석 수. 출석 칸이 없는 반이면 null.
+/// 그 주 훈련 출석이 해당 없음인지
+bool attendanceIsNa(Course c, int week) {
+  final at = attendPart(c);
+  return at != null && c.isNa(week, at.$1.id, at.$2.id);
+}
+
+/// 그 주 출석 수. 출석 칸이 없는 반이면 null. 해당 없는 주([attendanceIsNa])는 모두 0이에요.
 ({int o, int late, int x, int blank})? attendance(Course c, List<Member> members, int week) {
   final at = attendPart(c);
   if (at == null) return null;
-  final values = [for (final m in members) MarkValue.fromCode(m.shown.value(week, at.$1.id, at.$2.id))];
+  final values = [for (final m in members) MarkValue.fromCode(m.shownIn(c).value(week, at.$1.id, at.$2.id))];
   int count(MarkValue? v) => values.where((e) => e == v).length;
   return (o: count(MarkValue.o), late: count(MarkValue.late), x: count(MarkValue.x), blank: count(null));
 }

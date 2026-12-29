@@ -40,6 +40,8 @@ WeekScore countWeek(Course c, CourseTemplate t, CourseRecord r, int week, DateTi
       final each = rule['x'] ?? 0;
       if (phase == WeekPhase.none || rule.isEmpty) continue;
       if (part.type.isDaily) {
+        // 해당 없는 칸
+        if (value == MarkValue.dot.code) continue;
         final short = (rule['goal'] ?? 0) - countDays(value is int ? value : 0);
         if (phase == WeekPhase.ended && short > 0) minus += short * each;
       } else {
