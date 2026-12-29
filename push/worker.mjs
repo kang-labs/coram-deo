@@ -186,6 +186,15 @@ const bare = (name) => String(name).replace(/[\t\n\f\r ]+/g, '').toUpperCase();
 /** 폰이 올린 이름을 보여 줄 이름으로: 양육국이 정해 준 이름이 있으면 그 이름. 앱의 StaffName.of와 같게. */
 const nameOf = (m, fix) => (fix?.name && fix.nameFrom?.some((f) => bare(f) === bare(m.name)) ? fix.name : m.name);
 
+/** 양육국이 '해당 없는 항목'으로 정한 칸인지. 앱의 naSunday와 같게: 그 주의 주일(금요기도회는 금요일 + 2일) 날짜로 찾아요. */
+function isNa(course, date, part) {
+  const [weekday, toSunday] = part.item === 'friday' ? [5, 2] : [0, 0];
+  const end = new Date(Date.parse(date));
+  const back = (end.getUTCDay() - weekday + 7) % 7;
+  const sunday = new Date(end.getTime() + (toSunday - back) * 86400000).toISOString().slice(0, 10);
+  return course.na?.[sunday]?.[part.item]?.[part.id] === true;
+}
+
 /** 그 주 출석을 안 적은 사람들의 uid. 앱의 unregistered와 같은 규칙이에요. [today]는 한국 날짜 'yyyy-MM-dd'. */
 export function unregistered(course, members, fixes, week, today) {
   const w = course.weeks?.[week - 1];
@@ -195,7 +204,7 @@ export function unregistered(course, members, fixes, week, today) {
   const part = (course.items ?? [])
     .flatMap((i) => (i.parts ?? []).map((p) => ({ item: i.id, id: p.id, type: p.type })))
     .find((p) => p.type === 'attend');
-  if (!part) return [];
+  if (!part || isNa(course, w.date, part)) return [];
   // 같은 이름은 마지막에 올린 폰만
   const latest = new Map();
   for (const [uid, m] of members) {

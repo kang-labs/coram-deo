@@ -319,10 +319,47 @@ def newcomers() -> None:
     check("양육국: 글자 바꿔 주기", put(letters, {"picks": {"na": "B", "nb": "A"}, "taken": []}, staff, "updatedAt"), True)
 
 
+def not_applicable() -> None:
+    """'해당 없는 항목'(반 문서의 na): 양육국만 정하고, 반 편집이 지우지 못해요"""
+    google = lambda uid: token(uid, f"{uid}@gmail.com", True, "google.com")  # noqa: E731
+    assert put("staff/am", {"name": "김국원", "email": "am@gmail.com", "role": "member"}, OWNER) == 200
+    assert put("staff/ad", {"name": "박국장", "email": "ad@gmail.com", "role": "director"}, OWNER) == 200
+    course, second = "courses/a1", "courses/a2"
+    for path in (course, second):
+        assert put(path, COURSE, OWNER) == 200
+    assert put(f"{course}/leaders/al", {"name": "홍길동", "role": "chief"}, OWNER, "at") == 200
+    assert put(f"{course}/leaders/as", {"name": "박목사", "role": "staff"}, OWNER, "at") == 200
+    mask = ["na.`2026-11-08`.festival.review"]
+    on = lambda path: write(path, {"na": {"2026-11-08": {"festival": {"review": True}}}}, mask, "updatedAt")  # noqa: E731
+    off = lambda path: write(path, {}, mask, "updatedAt")  # noqa: E731
+    others = {"훈련생": token("at"), "반장": token("al"), "이 반만 보는 양육국": token("as"), "모르는 구글": google("ax")}
+
+    for who, tok in others.items():
+        check(f"해당 없음: {who} 정하기", commit([on(course)], tok), False)
+    check("해당 없음: 국원 모든 반에 한 번에 정하기", commit([on(course), on(second)], google("am")), True)
+    check("해당 없음: 국장 정하기", commit([on(course)], google("ad")), True)
+    check("해당 없음: 관리자 정하기", commit([on(course)], token("adm", ADMIN_EMAIL, True, "google.com")), True)
+    check("해당 없음: 훈련생이 반 문서 읽기", get(course, others["훈련생"]), True)
+    for who, tok in others.items():
+        check(f"해당 없음: {who} 되돌리기", commit([off(course)], tok), False)
+    no_leaders = {k: v for k, v in COURSE.items() if k != "leaders"}
+    check("해당 없음: 1.3.0 앱의 반 편집(merge)", put(course, no_leaders, google("am"), "updatedAt", merge=True), True)
+    check("해당 없음: 통째로 저장하며 지우기", put(course, COURSE, google("am"), "updatedAt"), False)
+    check("해당 없음: na만 지우기", patch(course, google("am"), delete=("na",)), False)
+    check("해당 없음: 맵이 아닌 값", patch(course, google("am"), {"na": "x"}), False)
+    check("해당 없음: 너무 많은 주", patch(course, google("am"), {"na": {str(i): {} for i in range(101)}}), False)
+    check("해당 없음: 국원 되돌리기", commit([off(course), off(second)], google("am")), True)
+    for path in (course, second):
+        assert req("DELETE", f"{BASE}/{path}", OWNER) == 200
+    for uid in ("am", "ad"):
+        assert req("DELETE", f"{BASE}/staff/{uid}", OWNER) == 200
+
+
 def main() -> None:
     sys.stdout.reconfigure(encoding="utf-8")
     vacation()
     newcomers()
+    not_applicable()
     # 준비: 반·코드 (규칙 건너뛰기)
     assert put("courses/c1", COURSE, OWNER) == 200
     assert put("courses/c1/private/codes", {"code": "1234"}, OWNER) == 200

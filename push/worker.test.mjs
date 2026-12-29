@@ -138,6 +138,16 @@ test('안 적은 사람: 휴강, 시작 전, 출석 칸 없는 반은 없음. �
   assert.deepEqual(unregistered(course(), m, none, 9, '2026-12-01'), []);
 });
 
+test('안 적은 사람: 훈련 출석이 해당 없는 주에는 아무에게도 안 보냄 (주일 날짜로 찾음)', () => {
+  const m = [['a', member('김철수')]];
+  const na = (sunday, v = true) => course({ na: { [sunday]: { attend: { att: v } } } });
+  const date = new Date(Date.parse(course().weeks[0].date));
+  const sunday = new Date(date.getTime() - date.getUTCDay() * 86400000).toISOString().slice(0, 10);
+  assert.deepEqual(unregistered(na(sunday), m, new Map(), 1, '2026-10-14'), []);
+  assert.deepEqual(unregistered(na(sunday, false), m, new Map(), 1, '2026-10-14'), ['a']);
+  assert.deepEqual(unregistered(na('2026-01-04'), m, new Map(), 1, '2026-10-14'), ['a']);
+});
+
 test('안 적은 사람: 양육국이 이름을 정해 준 두 사람은 합치지 않음', () => {
   const m = [['a', member('김철수')], ['b', member('김철수', null, '2026-10-02T00:00:00Z')]];
   const fixes = new Map([['a', { name: '김철수A', nameFrom: ['김철수'] }]]);
