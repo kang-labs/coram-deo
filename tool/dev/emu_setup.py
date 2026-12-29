@@ -4,8 +4,14 @@
     firebase emulators:start --only firestore,auth --project coram-deo-biblekang
     python tool/dev/emu_setup.py
 
-앱은 확인용 빌드로 붙여요:
-    flutter build apk --release --dart-define=USE_FIREBASE_EMULATOR=true
+앱은 확인용 빌드로 붙여요. 꼭 --debug로 빌드해요(--release는 에뮬레이터 로그인이 안 돼요):
+    flutter build apk --debug --dart-define=USE_FIREBASE_EMULATOR=true
+
+실제 폰(USB 연결)에서는 세 가지가 더 필요해요:
+- 빌드할 때 --dart-define=FIREBASE_EMULATOR_HOST=127.0.0.1 도 붙여요.
+- 폰의 127.0.0.1을 PC로 이어요: adb reverse tcp:8080 tcp:8080, adb reverse tcp:9099 tcp:9099
+- lib/main.dart의 useFirestoreEmulator와 useAuthEmulator에 automaticHostMapping: false를 잠깐 넣어요(커밋하지 않아요).
+  안 넣으면 FlutterFire가 안드로이드에서 127.0.0.1을 10.0.2.2로 바꿔서 못 붙어요.
 
 넣는 것 (모두 지어낸 이름):
 - seed.py의 반 7개. 제자대학2학기는 이번 주가 6주차가 되게 날짜를 옮겨요.
