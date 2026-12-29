@@ -16,3 +16,11 @@ SnackBar actionSnackBar(BuildContext context, String text, {required String labe
     action: SnackBarAction(label: label, textColor: p.isDark ? p.primary : p.primarySoft, onPressed: onPressed),
   );
 }
+
+/// 아래 알림은 모두 이것으로 띄워요. 떠 있거나 기다리던 앞 알림은 바로 치워요.
+/// 줄을 세우면 여러 명을 이어서 처리할 때 알림이 한참 밀리고, '실행 취소'가 방금 한 일이 아니라 그 앞의 일을 되돌려요.
+extension LatestSnackBar on ScaffoldMessengerState {
+  void showLatest(SnackBar snackBar) => this
+    ..clearSnackBars()
+    ..showSnackBar(snackBar);
+}

@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
 import '../../../app/sheets.dart';
+import '../../../app/snacks.dart';
 import '../../../app/widgets.dart';
 import '../../course/logic/course_providers.dart';
 import '../../record/logic/record_providers.dart';
@@ -98,5 +99,5 @@ Future<void> _load(BuildContext context, WidgetRef ref) async {
 void _done(BuildContext sheet, String text) {
   final messenger = ScaffoldMessenger.of(sheet);
   Navigator.pop(sheet);
-  messenger.showSnackBar(SnackBar(content: Text(text)));
+  messenger.showLatest(SnackBar(content: Text(text)));
 }

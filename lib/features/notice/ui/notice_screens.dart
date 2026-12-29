@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
+import '../../../app/snacks.dart';
 import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
@@ -298,7 +299,7 @@ class _NoticeWriteScreenState extends ConsumerState<NoticeWriteScreen> {
     try {
       final confirmed = await CourseRepository.confirmedWithin(repo.add(notice));
       final sent = confirmed && await _push(notice.id);
-      messenger.showSnackBar(
+      messenger.showLatest(
         SnackBar(
           content: Text(
             !confirmed

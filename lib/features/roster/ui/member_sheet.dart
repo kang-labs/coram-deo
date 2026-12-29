@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/sheets.dart';
+import '../../../app/snacks.dart';
 import '../../../app/text/keep_all.dart';
 import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
@@ -89,7 +90,7 @@ class _MemberSheet extends ConsumerWidget {
     final container = ProviderScope.containerOf(context);
     final navigator = Navigator.of(context)..pop();
     if (doing != null) {
-      messenger.showSnackBar(SnackBar(content: KeepAllText(doing), duration: const Duration(minutes: 5)));
+      messenger.showLatest(SnackBar(content: KeepAllText(doing), duration: const Duration(minutes: 5)));
     }
     try {
       try {
@@ -97,13 +98,13 @@ class _MemberSheet extends ConsumerWidget {
       } finally {
         if (doing != null) messenger.hideCurrentSnackBar();
       }
-      onDone == null ? messenger.showSnackBar(SnackBar(content: Text(done))) : onDone(messenger, navigator);
+      onDone == null ? messenger.showLatest(SnackBar(content: Text(done))) : onDone(messenger, navigator);
     } on ScreenOutdated {
-      messenger.showSnackBar(const SnackBar(content: KeepAllText(ScreenOutdated.message)));
+      messenger.showLatest(const SnackBar(content: KeepAllText(ScreenOutdated.message)));
     } on FirebaseException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(_failMessage(e.code))));
+      messenger.showLatest(SnackBar(content: Text(_failMessage(e.code))));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('하지 못했어요. 인터넷 연결을 확인해 주세요. ($e)')));
+      messenger.showLatest(SnackBar(content: Text('하지 못했어요. 인터넷 연결을 확인해 주세요. ($e)')));
     }
     container.invalidate(adminUsersProvider);
     // 반 옮기기는 두 반이 바뀌어요

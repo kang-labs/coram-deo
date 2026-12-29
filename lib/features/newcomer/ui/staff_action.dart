@@ -39,14 +39,12 @@ void refreshPeople(ProviderContainer container, String cid) => container
   ..invalidate(adminUsersProvider);
 
 /// 창을 닫은 뒤 아래 알림. [undo]가 있으면 '실행 취소'가 보여요.
-/// 앞 알림을 먼저 치워요: 줄을 서면 '실행 취소'가 방금 한 일이 아니라 그 앞의 일을 되돌려요.
 void showDone(BuildContext context, ScaffoldMessengerState messenger, String text, {Future<void> Function()? undo}) {
-  messenger.clearSnackBars();
   if (undo == null) {
-    messenger.showSnackBar(SnackBar(content: KeepAllText(text)));
+    messenger.showLatest(SnackBar(content: KeepAllText(text)));
     return;
   }
-  messenger.showSnackBar(
+  messenger.showLatest(
     actionSnackBar(
       context,
       text,
@@ -57,7 +55,7 @@ void showDone(BuildContext context, ScaffoldMessengerState messenger, String tex
         } catch (e) {
           debugPrint('실행 취소 실패: $e');
           if (messenger.mounted) {
-            messenger.showSnackBar(const SnackBar(content: KeepAllText('되돌리지 못했어요. 인터넷 연결을 확인해 주세요.')));
+            messenger.showLatest(const SnackBar(content: KeepAllText('되돌리지 못했어요. 인터넷 연결을 확인해 주세요.')));
           }
         }
       },

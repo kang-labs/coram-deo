@@ -38,11 +38,11 @@ void showLinked(
   if (!messenger.mounted || !navigator.mounted) return;
   final roles = lostRoles(course, from);
   if (roles.isEmpty) {
-    messenger.showSnackBar(SnackBar(content: KeepAllText(done)));
+    messenger.showLatest(SnackBar(content: KeepAllText(done)));
     return;
   }
   final container = ProviderScope.containerOf(navigator.context, listen: false);
-  messenger.showSnackBar(
+  messenger.showLatest(
     actionSnackBar(
       navigator.context,
       '$done\n${_josa(roles, '을', '를')} 다시 정해 주세요.',

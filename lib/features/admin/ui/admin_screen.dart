@@ -61,7 +61,7 @@ int _semesterOr(WidgetRef ref, int fallback) =>
 /// 새 반에 적을 학기를 모르면 안내하고 true (반 추가·복사를 막아요)
 bool _blockedBySemester(BuildContext context, WidgetRef ref) {
   if (!ref.read(staffSemesterUnknownProvider)) return false;
-  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('인터넷이 연결되면 할 수 있어요.')));
+  ScaffoldMessenger.of(context).showLatest(const SnackBar(content: Text('인터넷이 연결되면 할 수 있어요.')));
   return true;
 }
 
@@ -69,7 +69,7 @@ bool _blockedBySemester(BuildContext context, WidgetRef ref) {
 Future<void> _queued(BuildContext context, Future<void> write) async {
   final confirmed = await CourseRepository.confirmedWithin(write);
   if (!confirmed && context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('인터넷이 연결되면 올라가요.')));
+    ScaffoldMessenger.of(context).showLatest(const SnackBar(content: Text('인터넷이 연결되면 올라가요.')));
   }
 }
 
@@ -427,9 +427,7 @@ class _SemesterSwitch {
     try {
       final confirmed = await CourseRepository.confirmedWithin(write());
       if (!_messenger.mounted || !_navigator.mounted) return;
-      _messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(done(confirmed));
+      _messenger.showLatest(done(confirmed));
     } on FirebaseException catch (e) {
       debugPrint('$failTitle: $e');
       if (_navigator.mounted) {

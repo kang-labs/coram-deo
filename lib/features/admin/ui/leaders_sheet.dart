@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
 import '../../../app/sheets.dart';
+import '../../../app/snacks.dart';
 import '../../../app/widgets.dart';
 import '../../../core/models/course.dart';
 import '../../course/logic/course_providers.dart';
@@ -107,7 +108,7 @@ class _LeadersFormState extends ConsumerState<LeadersForm> {
           staff: [for (final m in staff) StaffRef(uid: m.uid, name: m.name)],
         ),
       );
-      messenger.showSnackBar(SnackBar(content: Text(training ? '저장했어요. 그 사람이 앱을 열면 출석부 탭이 생겨요.' : '저장했어요.')));
+      messenger.showLatest(SnackBar(content: Text(training ? '저장했어요. 그 사람이 앱을 열면 출석부 탭이 생겨요.' : '저장했어요.')));
     } on FirebaseException catch (e) {
       if (mounted) await showInfoDialog(context, title: '저장하지 못했어요', body: '권한이나 인터넷 연결을 확인해 주세요.\n(${e.code})');
     } finally {

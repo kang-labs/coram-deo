@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
+import '../../../app/snacks.dart';
 import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
@@ -55,7 +56,7 @@ class _RemindCardState extends ConsumerState<RemindCard> {
       debugPrint('등록 알림 실패: $e');
       done = '알림을 보내지 못했어요. 인터넷 연결을 확인해 주세요.';
     }
-    messenger.showSnackBar(SnackBar(content: Text(done)));
+    messenger.showLatest(SnackBar(content: Text(done)));
     if (mounted) setState(() => _busy = false);
   }
 

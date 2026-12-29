@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
+import '../../../app/snacks.dart';
 import '../../../app/text/keep_all.dart';
 import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
@@ -200,11 +201,11 @@ class _SamePersonCard extends ConsumerWidget {
       await ref.read(adminRosterRepositoryProvider).giveBack(course.id, member, member.older);
       showLinked(messenger, navigator, done: '기록을 이었어요.', course: course, from: member.older);
     } on ScreenOutdated {
-      messenger.showSnackBar(const SnackBar(content: KeepAllText(ScreenOutdated.message)));
+      messenger.showLatest(const SnackBar(content: KeepAllText(ScreenOutdated.message)));
     } catch (e) {
       // 서버에서 먼저 읽어야 해서 인터넷 없이는 못 해요
       debugPrint('기록 잇기 실패: $e');
-      messenger.showSnackBar(const SnackBar(content: Text('잇지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.')));
+      messenger.showLatest(const SnackBar(content: Text('잇지 못했어요. 인터넷 연결을 확인하고 다시 해 주세요.')));
     }
     container.invalidate(adminUsersProvider);
     container.invalidate(classDataProvider(course.id));

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
+import '../../../app/snacks.dart';
 import '../../../app/text/keep_all.dart';
 import '../../../app/widgets.dart';
 import '../../../core/firebase_providers.dart';
@@ -103,9 +104,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Future<void> _openPush(Map<String, dynamic> data, {bool opened = true}) async {
     if (!mounted) return;
     final tab = ref.read(homeTabProvider.notifier);
-    void tell(String text, VoidCallback open) => ScaffoldMessenger.of(context).showSnackBar(
+    void tell(String text, VoidCallback open) => ScaffoldMessenger.of(context).showLatest(
       SnackBar(
         content: Text(text),
+        // 단추가 있어도 저절로 사라지게
+        persist: false,
+        duration: const Duration(seconds: 8),
         action: opened ? null : SnackBarAction(label: '열기', onPressed: open),
       ),
     );
@@ -213,7 +217,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 
   void _tellName(String name) =>
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: KeepAllText('$name(으)로 바꿨어요.')));
+      ScaffoldMessenger.of(context).showLatest(SnackBar(content: KeepAllText('$name(으)로 바꿨어요.')));
 
   /// 이번에 앱을 켜고 이미 물었는지. 닫으면 다음에 앱을 켤 때 다시 물어요.
   bool _letterAsked = false;

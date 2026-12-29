@@ -6,6 +6,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
+import '../../../app/snacks.dart';
 import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
 import '../../../core/models/course.dart';
@@ -121,7 +122,7 @@ class _CourseEditorScreenState extends ConsumerState<CourseEditorScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(confirmed ? '저장했어요' : '폰에 저장했어요. 인터넷이 연결되면 올라가요.')));
+          .showLatest(SnackBar(content: Text(confirmed ? '저장했어요' : '폰에 저장했어요. 인터넷이 연결되면 올라가요.')));
       _close();
     } on FirebaseException catch (e) {
       if (mounted) {

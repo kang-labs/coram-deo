@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../app/dialogs.dart';
+import '../../../app/snacks.dart';
 import '../../../app/widgets.dart';
 import '../data/table_image_saver.dart';
 
@@ -151,7 +152,7 @@ Future<void> exportGridImage(
     final png = await captureWidgetPng(context, GridExportFrame(lines: lines, grid: grid));
     final saved = await saver.save(baseName, png);
     // 웹은 갤러리가 없어 파일로 내려받아요
-    if (saved) messenger.showSnackBar(SnackBar(content: Text(kIsWeb ? '그림 파일을 내려받았어요.' : '갤러리에 저장했어요.')));
+    if (saved) messenger.showLatest(SnackBar(content: Text(kIsWeb ? '그림 파일을 내려받았어요.' : '갤러리에 저장했어요.')));
   } catch (_) {
     if (!context.mounted) return;
     await showInfoDialog(context, title: '저장하지 못했어요', body: '그림을 저장하지 못했어요. 저장 공간이나 권한을 확인하고 다시 해 주세요.');

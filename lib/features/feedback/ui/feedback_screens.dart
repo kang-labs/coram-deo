@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../app/dialogs.dart';
 import '../../../app/layout.dart';
+import '../../../app/snacks.dart';
 import '../../../app/widgets.dart';
 import '../../../core/dates.dart';
 import '../../../core/seen_at.dart';
@@ -62,7 +63,7 @@ class _FeedbackWriteScreenState extends ConsumerState<FeedbackWriteScreen> {
       if (confirmed && user != null && PushService.available) {
         ref.read(pushServiceProvider).feedback(id, user).catchError((Object e) => debugPrint('피드백 알림 실패: $e'));
       }
-      messenger.showSnackBar(SnackBar(content: Text(confirmed ? '피드백을 보냈어요. 고마워요.' : '인터넷이 연결되면 보내져요.')));
+      messenger.showLatest(SnackBar(content: Text(confirmed ? '피드백을 보냈어요. 고마워요.' : '인터넷이 연결되면 보내져요.')));
       if (mounted) Navigator.pop(context);
     } catch (e) {
       debugPrint('피드백 보내기 실패: $e');
