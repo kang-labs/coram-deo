@@ -614,9 +614,15 @@ class RosterRepository {
       for (final d in docs)
         if (NameLetters.idOf(d.name) == id) d.uid: splitLetter(d.name).letter,
     };
+    // 아직 안 골랐는데 이름 끝에 이미 글자가 있고, 그 글자를 쓰거나 고른 사람이 또 없으면 그 글자를 고른 것으로 봐요.
+    // 안 그러면 남에게 빈 글자로 보여서 같은 이름이 또 생겨요.
+    bool owns(String uid, String letter) =>
+        letter.isNotEmpty &&
+        !here.entries.any((o) => o.key != uid && (o.value == letter || before.picks[o.key] == letter));
     final picks = {
       for (final e in before.picks.entries)
-        if (here[e.key] case final now?) e.key: fresh.contains(e.key) ? now : e.value,
+        if (here[e.key] case final now?)
+          e.key: fresh.contains(e.key) || (e.value.isEmpty && owns(e.key, now)) ? now : e.value,
       for (final u in ask) u: '',
     };
     return NameLetters(

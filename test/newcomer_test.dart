@@ -426,6 +426,33 @@ void main() {
     expect((await repo.fetch('a', id)).picks, {'p': 'A', 'q': 'B', 'r': 'C'});
   });
 
+  test('묻는 중에 이름 끝에 글자를 붙인 사람(옛 앱)의 글자는 남이 못 고름', () async {
+    await up('p', '김철수');
+    await up('q', '김철수');
+    await roster.askLetters('a', ['p', 'q']);
+    final repo = NameLetterRepository(db);
+    final id = NameLetters.idOf('김철수');
+    await up('q', '김철수A');
+    await up('n', '김철수');
+    // q는 글자가 있어서 다시 묻지 않으니, 그 글자를 q의 것으로
+    expect((await roster.askLetters('a', ['p', 'q', 'n'])).asked, unorderedEquals(['p', 'n']));
+    expect((await repo.fetch('a', id)).usedBy('n'), {'A'});
+    await expectLater(repo.pick('a', id, 'n', 'A'), throwsA(isA<LetterTaken>()));
+  });
+
+  test('묻는 중인 두 사람의 글자가 똑같으면 둘 다 계속 묻고, 그중 한 명은 그 글자를 고를 수 있음', () async {
+    await up('p', '김철수A');
+    await up('q', '김철수A');
+    await up('r', '김철수');
+    await roster.askLetters('a', ['p', 'q']);
+    final repo = NameLetterRepository(db);
+    final id = NameLetters.idOf('김철수');
+    final docs = await roster.fetchDocs('a');
+    await roster.rename('a', docs, {docs.firstWhere((d) => d.uid == 'r'): '김철수C'});
+    expect((await repo.fetch('a', id)).picks, {'p': '', 'q': ''});
+    expect(await repo.pick('a', id, 'p', 'A'), 'A');
+  });
+
   test('남이 쓰는 글자를 고르면 LetterTaken (웹에서도 알아봐요)', () async {
     await up('p', '김철수');
     await up('q', '김철수');
