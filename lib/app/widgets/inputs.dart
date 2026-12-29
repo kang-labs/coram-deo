@@ -58,7 +58,8 @@ class SelectPills<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.palette;
     final enabled = onSelected != null;
-    final gap = dense ? 6.0 : 8.0;
+    // 표시가 붙은 알약은 셋이 한 줄에 들어가게 조금 좁혀요
+    final gap = dense || glyph != null ? 6.0 : 8.0;
     return Wrap(spacing: gap, runSpacing: gap, children: [for (final o in options) _pill(p, o, enabled)]);
   }
 
@@ -76,7 +77,7 @@ class SelectPills<T> extends StatelessWidget {
         onTap: !enabled ? null : () => onSelected!(clearable && on ? null : o.value),
         child: Container(
           constraints: BoxConstraints(minHeight: 40),
-          padding: EdgeInsets.symmetric(horizontal: dense ? 10 : 14, vertical: dense ? 5 : 8),
+          padding: EdgeInsets.symmetric(horizontal: dense || glyph != null ? 10 : 14, vertical: dense ? 5 : 8),
           decoration: BoxDecoration(
             color: on ? p.primary : (enabled ? p.surface : p.surfaceMuted),
             borderRadius: BorderRadius.circular(100),
