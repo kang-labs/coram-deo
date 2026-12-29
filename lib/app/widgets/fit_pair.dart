@@ -9,38 +9,43 @@ class FitPair extends MultiChildRenderObjectWidget {
   /// 같은 폭 두 칸 (버튼 두 개). 내려가면 둘 다 한 줄을 다 써요.
   FitPair.equal({super.key, required Widget first, required Widget second, this.gap = 10})
     : equal = true,
+      stackedFill = true,
       stackedAlignment = Alignment.center,
       super(children: [first, second]);
 
-  /// 첫째가 남는 폭을 다 쓰고 둘째는 제 폭만큼 오른쪽에. 내려가면 [stackedAlignment] 쪽에 붙어요.
+  /// 첫째가 남는 폭을 다 쓰고 둘째는 제 폭만큼 오른쪽에. 내려가면 [stackedAlignment] 쪽에 붙고,
+  /// [stackedFill]이면 한 줄을 다 써요.
   FitPair.trailing({
     super.key,
     required Widget child,
     required Widget trailing,
     this.gap = 0,
     this.stackedAlignment = Alignment.centerRight,
+    this.stackedFill = false,
   }) : equal = false,
        super(children: [child, trailing]);
 
   final bool equal;
   final double gap;
   final Alignment stackedAlignment;
+  final bool stackedFill;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderFitPair(equal, gap, stackedAlignment);
+  RenderObject createRenderObject(BuildContext context) => _RenderFitPair(equal, gap, stackedAlignment, stackedFill);
 
   @override
   void updateRenderObject(BuildContext context, RenderObject renderObject) => (renderObject as _RenderFitPair)
     ..equal = equal
     ..gap = gap
-    ..stackedAlignment = stackedAlignment;
+    ..stackedAlignment = stackedAlignment
+    ..stackedFill = stackedFill;
 }
 
 class _PairData extends ContainerBoxParentData<RenderBox> {}
 
 class _RenderFitPair extends RenderBox
     with ContainerRenderObjectMixin<RenderBox, _PairData>, RenderBoxContainerDefaultsMixin<RenderBox, _PairData> {
-  _RenderFitPair(this._equal, this._gap, this._stackedAlignment);
+  _RenderFitPair(this._equal, this._gap, this._stackedAlignment, this._stackedFill);
 
   bool _equal;
   set equal(bool v) {
@@ -60,6 +65,13 @@ class _RenderFitPair extends RenderBox
   set stackedAlignment(Alignment v) {
     if (v == _stackedAlignment) return;
     _stackedAlignment = v;
+    markNeedsLayout();
+  }
+
+  bool _stackedFill;
+  set stackedFill(bool v) {
+    if (v == _stackedFill) return;
+    _stackedFill = v;
     markNeedsLayout();
   }
 
@@ -93,7 +105,7 @@ class _RenderFitPair extends RenderBox
     }
     final full = BoxConstraints.tightFor(width: width);
     final aSize = layout(a, full);
-    final bSize = layout(b, _equal ? full : BoxConstraints(maxWidth: width));
+    final bSize = layout(b, _stackedFill ? full : BoxConstraints(maxWidth: width));
     return (
       constraints.constrain(Size(width, aSize.height + _gap + bSize.height)),
       Offset.zero,

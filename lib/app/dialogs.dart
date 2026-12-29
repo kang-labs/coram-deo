@@ -89,6 +89,13 @@ class _CautionBox extends StatelessWidget {
   }
 }
 
+/// 대화상자 안의 낮은 확인 단추
+final dialogButton = FilledButton.styleFrom(
+  minimumSize: const Size(0, 42),
+  padding: const EdgeInsets.symmetric(horizontal: 22),
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+);
+
 /// 알려 주기만 하는 대화상자 (버튼 하나)
 /// [keepWords]는 [showConfirmDialog]와 같아요.
 Future<void> showInfoDialog(
@@ -108,17 +115,7 @@ Future<void> showInfoDialog(
       contentPadding: EdgeInsets.fromLTRB(24, title == null ? 24 : 16, 24, 12),
       actionsPadding: const EdgeInsets.fromLTRB(24, 4, 20, 24),
       content: text(body),
-      actions: [
-        FilledButton(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size(0, 42),
-            padding: const EdgeInsets.symmetric(horizontal: 22),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          onPressed: () => Navigator.pop(context),
-          child: Text(ok),
-        ),
-      ],
+      actions: [FilledButton(style: dialogButton, onPressed: () => Navigator.pop(context), child: Text(ok))],
     ),
   );
 }

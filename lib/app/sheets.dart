@@ -7,11 +7,18 @@ import 'text/keep_all.dart';
 /// 넓은 화면(폴드 펼침, 가로)에서는 가운데에 알맞은 폭으로 띄웁니다.
 ///
 /// [scrollable]이면 화면 높이까지 커질 수 있습니다 (스크롤은 내용 쪽에서 둡니다).
-Future<T?> showAppSheet<T>(BuildContext context, {required WidgetBuilder builder, bool scrollable = false}) {
+/// [ownHandle]이면 손잡이를 내용이 직접 그려요. 끌어서 닫기는 PopScope를 거치지 않아서, 닫기 전에 물어야 하는 창에 써요.
+Future<T?> showAppSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+  bool scrollable = false,
+  bool ownHandle = false,
+}) {
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: scrollable,
-    showDragHandle: true,
+    showDragHandle: !ownHandle,
+    enableDrag: !ownHandle,
     useSafeArea: true,
     constraints: const BoxConstraints(maxWidth: sheetMaxWidth),
     builder: (context) {

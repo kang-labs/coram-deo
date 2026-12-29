@@ -17,6 +17,8 @@ import '../../feedback/logic/feedback_providers.dart';
 import '../../feedback/ui/feedback_screens.dart';
 import '../../home/logic/home_providers.dart';
 import '../../newcomer/ui/newcomer_sheet.dart';
+import '../../not_applicable/logic/na_providers.dart';
+import '../../not_applicable/ui/na_card.dart';
 import '../../notice/ui/notice_screens.dart';
 import '../../roster/ui/roster_tab.dart';
 import '../../roster/ui/users_screen.dart';
@@ -62,6 +64,45 @@ class _StaffTabState extends ConsumerState<StaffTab> {
     return ref.refresh(classBooksProvider.future);
   }
 
+  final _scroll = ScrollController();
+  final _naCard = GlobalKey();
+
+  /// 이때까지 '해당 없는 항목' 카드가 아래 알림에 가리지 않게 목록을 밀어요 (저장한 값이 돌아오면 카드가 길어져서)
+  DateTime? _revealUntil;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _naSaved(int? week) {
+    setState(() => _week = week ?? _week);
+    _revealUntil = DateTime.now().add(const Duration(seconds: 3));
+    _revealNaCard();
+  }
+
+  /// 알림이 카드를 가리면 가린 만큼만 밀어요 (가로 모드)
+  void _revealNaCard() {
+    if (_revealUntil?.isBefore(DateTime.now()) ?? true) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final card = _naCard.currentContext?.findRenderObject() as RenderBox?;
+      if (!mounted || card == null || !_scroll.hasClients) return;
+      final list = _scroll.position.context.storageContext.findRenderObject()! as RenderBox;
+      final top = card.localToGlobal(Offset.zero, ancestor: list).dy;
+      // 아래 알림 한 줄과 그 둘레 여백
+      final snack = MediaQuery.textScalerOf(context).scale(20) + 48;
+      final hidden = top + card.size.height + snack - list.size.height;
+      final move = hidden < top ? hidden : top;
+      if (move <= 0) return;
+      _scroll.animateTo(
+        (_scroll.offset + move).clamp(0, _scroll.position.maxScrollExtent),
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    });
+  }
+
   void _open(Widget screen) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => screen));
 
   /// 방학이면 훈련을 끝낸 날, 아니면 null. 끝낸 때를 아직 모르면(방금 끝냄) 오늘.
@@ -91,6 +132,7 @@ class _StaffTabState extends ConsumerState<StaffTab> {
     _opened = _opened || ref.watch(homeTabProvider) == HomeTab.staff;
     if (!_opened) return const SizedBox.shrink();
     final async = ref.watch(classBooksProvider);
+    ref.listen(naBoardProvider, (_, _) => _revealNaCard());
     final today = ref.watch(todayProvider);
     final books = async.valueOrNull;
     final end = _endDay(ref.watch(staffSemesterProvider), today);
@@ -149,6 +191,7 @@ class _StaffTabState extends ConsumerState<StaffTab> {
     return RefreshIndicator(
       onRefresh: _refresh,
       child: ListView(
+        controller: _scroll,
         padding: AppLayout.listPadding(context),
         children: [
           const NewcomerCard(),
@@ -156,6 +199,12 @@ class _StaffTabState extends ConsumerState<StaffTab> {
           if (books != null && books.isNotEmpty) ...[
             _weekHeader(books, today, end),
             const SizedBox(height: 8),
+            // 방학에는 정할 것이 없어요
+            if (end == null)
+              KeyedSubtree(
+                key: _naCard,
+                child: NaCard(week: _week, fallback: [for (final b in books) b.course], onSaved: _naSaved),
+              ),
             for (final b in books)
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -174,9 +223,10 @@ class _StaffTabState extends ConsumerState<StaffTab> {
                   },
                 ),
               ),
-          ] else if (async.isLoading)
-            const _LoadingCards()
-          else if (async.hasError)
+          ] else if (async.isLoading) ...[
+            if (end == null) const NaCardLoading(),
+            const _LoadingCards(),
+          ] else if (async.hasError)
             EmptyState(
               icon: LucideIcons.cloudOff,
               title: '반 현황을 못 불러왔어요',
@@ -357,6 +407,8 @@ class ClassCard extends StatelessWidget {
             const MutedText('아직 이 반을 고른 사람이 없어요', keepWords: true, style: TextStyle(fontSize: 13))
           else if (a == null)
             const MutedText('출석 칸이 없는 반이에요', keepWords: true, style: TextStyle(fontSize: 13))
+          else if (attendanceIsNa(course, week))
+            const NaLabel()
           else
             CountRow([('출석', a.o), ('지각', a.late), ('결석', a.x), ('미입력', a.blank)]),
           if (book.sameNames > 0) ...[
