@@ -79,7 +79,7 @@ String coursePeriod(Course c) {
   return '${first.year}.${md(first)} ~ $end · ${c.weeks.length}주';
 }
 
-/// 지난 출석부 한 권: 그때 체크표를 그대로 보여 줘요. 고칠 수는 없어요.
+/// 지난 출석부 한 권: 그때 체크표를 표로만 보여 줘요. 고칠 수는 없어요.
 class PastBookScreen extends ConsumerWidget {
   const PastBookScreen({super.key, required this.book});
 
@@ -99,7 +99,7 @@ class PastBookScreen extends ConsumerWidget {
           currentWeekIndexProvider.overrideWithValue(currentWeekIndex(c.classDates, today)),
           todayWeekIndexProvider.overrideWithValue(null),
         ],
-        child: CheckTableTab(course: c),
+        child: CheckTableTab(course: c, gridOnly: true),
       ),
     );
   }

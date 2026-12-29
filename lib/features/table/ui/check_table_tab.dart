@@ -21,29 +21,33 @@ const double _wideWidth = 600;
 
 /// 체크표 탭: 위에 '주별 | 표' 고르기(기기에 기억), 아래에 고른 보기.
 class CheckTableTab extends ConsumerWidget {
-  const CheckTableTab({super.key, required this.course});
+  const CheckTableTab({super.key, required this.course, this.gridOnly = false});
 
   final Course course;
+
+  /// '주별 | 표' 고르기 없이 표만 (지난 출석부)
+  final bool gridOnly;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (course.weeks.isEmpty) {
       return const EmptyState(icon: LucideIcons.table2, title: '아직 일정표가 없어요', message: '일정이 생기면 주차별 체크표가 보여요.');
     }
-    final view = ref.watch(tableViewProvider);
+    final view = gridOnly ? TableView.grid : ref.watch(tableViewProvider);
     return Column(
       children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(AppLayout.sidePadding, 8, AppLayout.sidePadding, 4),
           child: Row(
             children: [
-              SelectPills<TableView>(
-                options: SelectPills.simple({for (final v in TableView.values) v: v.label}),
-                selected: view,
-                onSelected: (v) {
-                  if (v != null) ref.read(tableViewProvider.notifier).select(v);
-                },
-              ),
+              if (!gridOnly)
+                SelectPills<TableView>(
+                  options: SelectPills.simple({for (final v in TableView.values) v: v.label}),
+                  selected: view,
+                  onSelected: (v) {
+                    if (v != null) ref.read(tableViewProvider.notifier).select(v);
+                  },
+                ),
               const Spacer(),
               if (view == TableView.grid) _SaveImageButton(course: course),
             ],
