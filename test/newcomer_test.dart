@@ -477,6 +477,106 @@ void main() {
     expect(picks, {'p': 'C', 'q': ''});
   });
 
+  group('이름을 바꾼 뒤 글자가 겹치지 않음', () {
+    final id = NameLetters.idOf('김철수');
+    Future<Map<String, String>> picks() async => (await NameLetterRepository(db).fetch('a', id)).picks;
+    Future<({List<Member> docs, Map<Member, String> names})> rename(Map<String, String> names) async {
+      final docs = await roster.fetchDocs('a');
+      return roster.rename('a', docs, {
+        for (final d in docs) d: ?names[d.uid],
+      });
+    }
+
+    test('묻는 중인 두 김철수A 중 한 명을 바꿨다가 되돌리면 그 사람에게 다시 물음', () async {
+      await up('p', '김철수A');
+      await up('q', '김철수A');
+      await roster.askLetters('a', ['p', 'q']);
+      final back = await rename({'p': '김철수C'});
+      expect(await picks(), {'p': 'C', 'q': 'A'});
+      await roster.rename('a', back.docs, back.names);
+      expect(await picks(), {'p': '', 'q': 'A'});
+      expect((await doc('p')).ask, id);
+    });
+
+    test('고른 사람이 다른 글자로 바뀌면, 그 글자를 직접 붙인 사람의 것', () async {
+      for (final u in ['p', 'q', 'r']) {
+        await up(u, '김철수');
+      }
+      await roster.askLetters('a', ['p', 'q', 'r']);
+      await NameLetterRepository(db).pick('a', id, 'p', 'A');
+      await up('q', '김철수A');
+      await rename({'p': '김철수C'});
+      expect(await picks(), {'p': 'C', 'q': 'A', 'r': ''});
+    });
+
+    test('B를 골랐지만 서버 이름은 아직 김철수A인 사람은 A를 안 막음', () async {
+      await up('o', '김철수A');
+      await up('q', '김철수A');
+      await up('r', '김철수');
+      await roster.askLetters('a', ['o', 'q', 'r']);
+      await NameLetterRepository(db).pick('a', id, 'o', 'B');
+      await rename({'r': '김철수C'});
+      expect(await picks(), {'o': 'B', 'q': 'A', 'r': 'C'});
+    });
+
+    test('A와 B를 서로 바꾸고 되돌려도 다시 묻지 않음', () async {
+      await up('p', '김철수');
+      await up('q', '김철수');
+      await roster.askLetters('a', ['p', 'q']);
+      for (final (u, l) in [('p', 'A'), ('q', 'B')]) {
+        await NameLetterRepository(db).pick('a', id, u, l);
+        await up(u, '김철수$l');
+      }
+      final back = await rename({'p': '김철수B', 'q': '김철수A'});
+      expect(await picks(), {'p': 'B', 'q': 'A'});
+      await roster.rename('a', back.docs, back.names);
+      expect(await picks(), {'p': 'A', 'q': 'B'});
+    });
+
+    test('묻지 않은 사람에게 정해 준 이름은 묻지 않고 그 글자만 막음', () async {
+      for (final u in ['p', 'q', 'x']) {
+        await up(u, '김철수');
+      }
+      await roster.askLetters('a', ['p', 'q']);
+      await rename({'x': '김철수C'});
+      final d = await NameLetterRepository(db).fetch('a', id);
+      expect(d.picks, {'p': '', 'q': ''});
+      expect(d.taken, {'C'});
+      expect(((await doc('x')).name, (await doc('x')).ask), ('김철수C', null));
+    });
+
+    test('남이 골랐지만 아직 안 올린 글자를 양육국이 정해 주면 본인에게 다시 물음', () async {
+      await up('p', '김철수');
+      await up('q', '김철수');
+      await roster.askLetters('a', ['p', 'q']);
+      await NameLetterRepository(db).pick('a', id, 'p', 'A');
+      expect(RenameProblem.of(_a, await roster.fetchDocs('a'), {'q': '김철수A'}), isNull);
+      await rename({'q': '김철수A'});
+      expect(await picks(), {'p': 'A', 'q': ''});
+      // q의 폰은 정해 준 이름을 받은 뒤 묻고, 고른 이름으로 끝나요
+      final given = StaffName.fromMap(await read('courses/a/fixes/q'));
+      expect(nameStep('김철수', given, ''), (name: '김철수A', ask: false));
+      expect(nameStep('김철수A', given, ''), (name: null, ask: true));
+      expect(await NameLetterRepository(db).pick('a', id, 'q', 'B'), 'B');
+      await up('q', '김철수B');
+      expect((await doc('q')).name, '김철수B');
+    });
+  });
+
+  test('오래된 창에서 저장하고 되돌리면 저장하기 바로 전 서버의 이름으로', () async {
+    await up('p', '김철수');
+    final old = await roster.fetchDocs('a');
+    final now = await roster.fetchDocs('a');
+    await roster.rename('a', now, {now.single: '김철수B'});
+    final back = await roster.rename('a', old, {old.single: '김철수C'});
+    expect((await doc('p')).name, '김철수C');
+    await roster.rename('a', back.docs, back.names);
+    expect((await doc('p')).name, '김철수B');
+    // 폰이 처음 이름을 다시 올려도 그대로
+    await up('p', '김철수');
+    expect((await doc('p')).name, '김철수B');
+  });
+
   test('남이 쓰는 글자를 고르면 LetterTaken (웹에서도 알아봐요)', () async {
     await up('p', '김철수');
     await up('q', '김철수');

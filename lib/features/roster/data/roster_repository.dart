@@ -636,15 +636,27 @@ class RosterRepository {
       for (final d in docs)
         if (NameLetters.idOf(d.name) == id) d.uid: splitLetter(d.name).letter,
     };
-    // 아직 안 골랐는데 이름 끝에 이미 글자가 있고, 그 글자를 쓰거나 고른 사람이 또 없으면 그 글자를 고른 것으로 봐요.
-    // 안 그러면 남에게 빈 글자로 보여서 같은 이름이 또 생겨요.
+    // 사람마다 지금 쓰는 글자 하나: 막 바뀐 이름의 글자, 본인이 고른 글자, 이름 끝 글자 차례로 봐요. 새로 물을 폰은 아직 없어요.
+    final inUse = {
+      for (final MapEntry(key: uid, value: now) in here.entries)
+        uid: ask.contains(uid)
+            ? ''
+            : fresh.contains(uid) || (before.picks[uid] ?? '').isEmpty
+            ? now
+            : before.picks[uid]!,
+    };
+    // 이름이 막 바뀌었거나 아직 안 골랐으면 이름 끝 글자를 고른 것으로 봐요(안 그러면 남에게 빈 글자로 보여요).
+    // 그 글자를 쓰는 사람이 또 있으면 비워 두고 본인에게 물어요. 그래서 같은 이름이 둘 생기지 않아요.
     bool owns(String uid, String letter) =>
-        letter.isNotEmpty &&
-        !here.entries.any((o) => o.key != uid && (o.value == letter || before.picks[o.key] == letter));
+        letter.isNotEmpty && !inUse.entries.any((o) => o.key != uid && o.value == letter);
     final picks = {
       for (final e in before.picks.entries)
         if (here[e.key] case final now?)
-          e.key: fresh.contains(e.key) || (e.value.isEmpty && owns(e.key, now)) ? now : e.value,
+          e.key: !fresh.contains(e.key) && e.value.isNotEmpty
+              ? e.value
+              : owns(e.key, now)
+              ? now
+              : '',
       for (final u in ask) u: '',
     };
     return NameLetters(
