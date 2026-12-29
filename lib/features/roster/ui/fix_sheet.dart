@@ -99,7 +99,7 @@ class _FixSheetState extends ConsumerState<_FixSheet> {
     }
     return SelectPills<String>(
       clearable: true,
-      options: markOptions(part.type),
+      options: markOptions(part.type, asksNote: part.dotReason),
       glyph: markPill(part.type, asksNote: part.dotReason),
       selected: _value is String ? _value! as String : null,
       onSelected: (v) => setState(() => _value = v),
@@ -113,7 +113,7 @@ class _FixSheetState extends ConsumerState<_FixSheet> {
     if (type.isDaily) return '${countDays(value is int ? value : 0)}번';
     if (type.isScore && value is int) return scoreText(value);
     final mark = MarkValue.fromCode(value);
-    return mark == null ? '안 적음' : type.labelOf(mark);
+    return mark == null ? '안 적음' : type.labelOf(mark, asksNote: widget.part.dotReason);
   }
 
   @override

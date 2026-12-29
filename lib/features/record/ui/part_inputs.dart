@@ -14,8 +14,8 @@ import '../logic/record_providers.dart';
 import 'mark_glyph.dart';
 
 /// 고르는 칸의 알약들과 그 앞 그림 (이번 주 화면, 양육국 고치기 창이 같이 써요)
-List<PillOption<String>> markOptions(PartType type) => [
-  for (final v in type.choices) (value: v.code, label: v == MarkValue.dot ? '사유' : type.labelOf(v), tone: markTone(v)),
+List<PillOption<String>> markOptions(PartType type, {bool asksNote = true}) => [
+  for (final v in type.choices) (value: v.code, label: type.labelOf(v, asksNote: asksNote), tone: markTone(v)),
 ];
 
 /// [asksNote]: ·를 고르면 사유를 적는 칸(말풍선), 아니면 점
@@ -171,7 +171,7 @@ class _ChoiceInput extends ConsumerWidget {
         const SizedBox(height: 8),
         SelectPills<String>(
           clearable: true,
-          options: markOptions(part.type),
+          options: markOptions(part.type, asksNote: part.dotReason),
           glyph: markPill(part.type, asksNote: part.dotReason),
           selected: value is String ? value : null,
           onSelected: !started ? null : (v) => _select(context, ref, v, note),

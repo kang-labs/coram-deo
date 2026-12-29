@@ -36,7 +36,7 @@ class MarkGlyph extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: value == MarkValue.dot && !hasNote ? '해당 없음' : type.labelOf(value),
+    label: type.labelOf(value, asksNote: hasNote),
     child: switch (value) {
       MarkValue.late => Icon(LucideIcons.clock3, size: size, color: color),
       MarkValue.dot when hasNote => Icon(LucideIcons.messageCircleMore, size: size, color: color),

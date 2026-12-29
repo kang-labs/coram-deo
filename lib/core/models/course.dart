@@ -65,11 +65,12 @@ enum PartType {
   bool get isScore => this == score;
 
   /// 고르는 값의 이름 (버튼, 화면 읽기)
-  String labelOf(MarkValue v) => switch (v) {
+  /// [asksNote]: ·를 고르면 사유를 적는 칸인지. 아니면 ·는 안 해도 되는 주예요(담임목사님 설교가 아닌 날의 후기 등).
+  String labelOf(MarkValue v, {bool asksNote = true}) => switch (v) {
     MarkValue.o => this == attend ? '출석' : '했어요',
     MarkValue.x => this == attend ? '결석' : '안 했어요',
     MarkValue.late => '지각',
-    MarkValue.dot => '사유',
+    MarkValue.dot => asksNote ? '사유' : '해당 없음',
   };
 
   /// 예전 이름도 읽어요: 'dawn'(새벽 점수, 없앰) → days. 모르는 이름은 mark.
